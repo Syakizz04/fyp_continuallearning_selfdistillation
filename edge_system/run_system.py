@@ -144,6 +144,37 @@ def check_redis() -> str:
         return "sqlite (fallback)"
 
 
+def check_retrain_worker(strategy: str) -> None:
+    """Say before the run starts where retrains will happen. Never fatal: a node
+    whose worker is down retrains on this machine instead, and says so."""
+    from .edge import remote_retrain as rr  # noqa: PLC0415
+    from .edge.retrain_child import CHILD_STRATEGIES  # noqa: PLC0415
+
+    if strategy not in CHILD_STRATEGIES:
+        print(f"[run] WARNING: strategy {strategy!r} keeps state in the node, so it "
+              f"retrains in-process here; the retrain worker is not used",
+              file=sys.stderr)
+        return
+    url, token = rr.worker_settings()
+    print(f"[run] checking retrain worker at {url} (hashing data + checkpoints) ...",
+          flush=True)
+    ok, message = rr.check_worker(url, token)
+    if ok:
+        print(f"[run] retrain worker {message}")
+    else:
+        print(f"[run] WARNING: retrain worker not usable - {message}\n"
+              f"[run]          retrains will run on this machine's "
+              f"{'GPU' if _has_cuda() else 'CPU'} instead", file=sys.stderr)
+
+
+def _has_cuda() -> bool:
+    try:
+        import torch  # noqa: PLC0415
+        return torch.cuda.is_available()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 # ─── Process management ──────────────────────────────────────────────────────
 
 class ServiceProcess:
@@ -335,6 +366,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--gateway", action="store_true",
                    help="also start the decision-support gateway + dashboard "
                         "(on by default for --scenario demo; needs models)")
+    p.add_argument("--retrain-worker", metavar="URL",
+                   help="run edge retrains on edge_system.edge.retrain_worker at URL "
+                        "(e.g. http://192.168.1.116:8040); falls back to this machine "
+                        "if it cannot deliver")
+    p.add_argument("--retrain-token", help="the token the retrain worker printed")
     p.add_argument("--startup-timeout", type=float, default=180.0,
                    help="per-service readiness timeout; nodes load torch, so be "
                         "generous on a cold start")
@@ -352,6 +388,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         SYSTEM_CONFIG["network"]["delay_ms"] = args.delay_ms
     if args.partition is not None:
         SYSTEM_CONFIG["network"]["partition"] = list(args.partition)
+    if args.retrain_worker:
+        if not args.retrain_token:
+            p.error("--retrain-worker needs --retrain-token (printed by the worker)")
+        SYSTEM_CONFIG["models"].update(retrain_process="remote",
+                                       retrain_worker_url=args.retrain_worker,
+                                       retrain_worker_token=args.retrain_token)
 
     with_models = sim.get("pricing", "node") == "node"
     run_id = args.run_id or args.scenario
@@ -374,6 +416,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"[run] scenario={args.scenario} policy={SYSTEM_CONFIG['sync']['policy']} "
           f"delay={SYSTEM_CONFIG['network']['delay_ms']}ms backend={backend} "
           f"models={with_models}")
+    if with_models and SYSTEM_CONFIG["models"].get("retrain_process") == "remote":
+        check_retrain_worker(args.strategy)
 
     use_gateway = (args.gateway or args.scenario == "demo")
     if use_gateway and not with_models:

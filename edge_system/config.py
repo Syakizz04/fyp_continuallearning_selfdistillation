@@ -159,7 +159,14 @@ SYSTEM_CONFIG: Dict = {
         #                  a child gives it back on exit. Costs the child's
         #                  start-up per retrain. SDFT / naive / periodic only -
         #                  replay and EWC keep state in the controller.
+        #   "remote"     - the same child, run by edge/retrain_worker.py on
+        #                  another machine (a GPU laptop on the LAN). Falls
+        #                  back to "subprocess" here if the worker cannot
+        #                  deliver, and the retrain record says so. Same
+        #                  strategy limit. See edge/remote_retrain.py.
         "retrain_process": "thread",
+        "retrain_worker_url": "",
+        "retrain_worker_token": "",
     },
 
     # ── Decision-support gateway ────────────────────────────────────────────
@@ -373,6 +380,8 @@ _SERVICE_KEYS: List[tuple] = [
     ("models",  "fc_live_k",             "FYP_FC_LIVE_K"),
     ("models",  "fc_live_consecutive",   "FYP_FC_LIVE_CONSECUTIVE"),
     ("models",  "retrain_process",       "FYP_RETRAIN_PROCESS"),
+    ("models",  "retrain_worker_url",    "FYP_RETRAIN_WORKER_URL"),
+    ("models",  "retrain_worker_token",  "FYP_RETRAIN_WORKER_TOKEN"),
     ("gateway", "unit_cost_ratio",       "FYP_UNIT_COST_RATIO"),
     ("gateway", "primary_node",          "FYP_PRIMARY_NODE"),
     ("gateway", "poll_interval_s",       "FYP_GATEWAY_POLL_S"),

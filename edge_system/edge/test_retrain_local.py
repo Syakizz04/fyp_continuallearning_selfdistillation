@@ -101,6 +101,9 @@ def test_child_process_only_when_asked_and_only_for_stateless_strategies(monkeyp
     assert not LocalRetrainer("pos", inf, "sdft")._use_child()      # default: in-process
     models["retrain_process"] = "subprocess"
     assert LocalRetrainer("pos", inf, "sdft")._use_child()
+    models["retrain_process"] = "remote"                            # same child, elsewhere
+    assert LocalRetrainer("pos", inf, "sdft")._use_child()
+    assert not LocalRetrainer("pos", inf, "replay")._use_child()
     # Replay / EWC keep buffers in the controller across retrains.
     assert not LocalRetrainer("pos", inf, "replay")._use_child()
     assert not LocalRetrainer("pos", inf, "ewc")._use_child()

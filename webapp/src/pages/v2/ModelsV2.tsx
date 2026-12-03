@@ -1,4 +1,4 @@
-import { api } from '../../api'
+import { api, type RetrainHistoryItem } from '../../api'
 import { CheckPanels } from '../../charts/Charts'
 import { ChannelKey, Empty, ErrorBox, PageHead, Pager, Section, Strip } from '../../components/ui'
 import { num, pct, shortDate } from '../../format'
@@ -6,6 +6,18 @@ import { usePaged, usePoll } from '../../hooks'
 import { driftWords } from './business'
 
 const KIND = { forecasting: 'Demand forecast', rl: 'Pricing' } as const
+
+/** Where a channel's latest model update was trained: on a retrain worker's GPU
+ *  elsewhere on the network, or on this machine (by design or as a fallback). */
+function trainedOn(history: RetrainHistoryItem[] | undefined) {
+  const last = [...(history ?? [])].reverse().find(r => r.ok && r.trained_on)
+  if (!last) return null
+  const hw = last.device?.startsWith('cuda') ? 'GPU' : 'CPU'
+  const secs = last.duration_s == null ? '' : ` · ${num(last.duration_s, 0)} s`
+  const where = last.trained_on!.startsWith('remote:')
+    ? `${last.trained_on!.slice('remote:'.length)} ${hw}` : `This machine ${hw}`
+  return { text: where + secs, fallback: last.fallback_reason ?? null, device: last.device ?? '' }
+}
 
 /** v2 model health: is each channel's forecasting and pricing still earning its
  *  keep, and when did it last adapt. The raw readings stay one hover away. */
@@ -48,6 +60,12 @@ export default function ModelsV2() {
                   <td>{st?.last_mase == null ? 'not checked yet' : `${num(st.last_mase, 2)}×`}</td></tr>
                 <tr><td>Forecast last updated</td><td>{h?.forecaster?.forecaster_generation ? shortDate(h.forecaster.forecaster_updated_sim_date) : 'never (original)'}</td></tr>
                 <tr><td>Updates so far</td><td>{num(updates.filter(v => v.node === n.node).length)}</td></tr>
+                {(() => {
+                  const t = trainedOn(n.model?.history)
+                  return t && <tr><td title="Which machine ran this channel's latest model update">Last update trained on</td>
+                    <td title={t.fallback ? `Retrain worker unavailable: ${t.fallback}` : t.device}>
+                      {t.text}{t.fallback && <> <span className="badge badge-warn">fallback</span></>}</td></tr>
+                })()}
               </tbody></table>}
             </div>
           )

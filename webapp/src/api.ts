@@ -198,6 +198,16 @@ export interface CheckRow {
   /** the line this check was judged against (moves at each recalibration); null while warming up */
   fc_threshold?: number | null; rl_threshold?: number | null
 }
+/** One retrain as the node records it (edge/retrain_local.py RetrainRecord). */
+export interface RetrainHistoryItem {
+  tick: number; sim_date: string; kind: 'forecasting' | 'rl'; strategy: string; reason: string
+  started_at: number; finished_at: number | null; duration_s: number | null; ok: boolean
+  generation: number | null; error: string | null; skipped: boolean; deferred: boolean
+  /** "local", or "remote:<worker>" when a retrain worker on another machine ran it */
+  trained_on?: string | null; device?: string | null
+  /** set when the remote worker could not deliver and the node retrained itself */
+  fallback_reason?: string | null
+}
 export interface NodeHealth {
   node: Channel
   online: boolean
@@ -208,7 +218,7 @@ export interface NodeHealth {
     forecaster: { forecaster_generation: number; forecaster_updated_at: number | null; forecaster_updated_sim_date: string | null } | null
     last_fc_check: { tick: number; sim_date: string; mase: number | null; seconds: number; ts: number } | null
   }
-  model?: { version: { generation: number; source: string; retrained_at: number | null; trigger_reason: string | null }; history: unknown[] }
+  model?: { version: { generation: number; source: string; retrained_at: number | null; trigger_reason: string | null }; history: RetrainHistoryItem[] }
   drift?: {
     status: { checks: number; fc_threshold: number | null; fc_signal?: 'dataset' | 'realised'; fc_warmup_left?: number; fc_calibration?: { mu: number; sigma: number; k: number; warmup_days: number; consecutive: number } | null; rl_threshold: number | null; fc_streak: number; rl_streak: number; rl_detector?: 'fixed' | 'rolling'; rl_warmup_left?: number; rl_calibration?: { mu: number; sigma: number; k: number; window_days: number; warmup_days: number } | null; rl_provisional?: Provisional | null; fc_provisional?: Provisional | null; last_mase: number | null; last_profit_index: number | null; n_events: number }
     events: DriftEvent[]

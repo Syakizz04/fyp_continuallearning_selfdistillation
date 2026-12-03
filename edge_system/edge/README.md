@@ -93,3 +93,49 @@ GET  /model     current version + retrain history
 GET  /drift     detector status, events, recent stream
 GET  /health
 ```
+
+## Retraining on another machine (`retrain_process: "remote"`)
+
+For running the system on a laptop without a CUDA GPU while a second machine
+on the LAN does the fitting. Everything else — inference, drift detection, the
+swap — stays on the node; only the fit moves.
+
+| file | role |
+|------|------|
+| `retrain_worker.py` | Runs on the GPU machine. Receives a retrain job, runs `retrain_child` on it, returns the result. |
+| `remote_retrain.py` | Shared: fingerprint, project-relative paths, the client the node uses. |
+
+**On the GPU machine** (same git commit as the nodes, data and checkpoints in place):
+
+```
+git pull
+python -m edge_system.edge.retrain_worker
+```
+
+It prints a `--retrain-worker ... --retrain-token ...` line. Allow Python
+through Windows Firewall on **Private** networks only.
+
+**On the machine running the system**, add that line to `run_system`:
+
+```
+python -m edge_system.run_system --scenario demo --retrain-worker http://192.168.1.116:8040 --retrain-token <token>
+```
+
+Before the services start, `run_system` checks the worker and prints either
+`retrain worker <name> @ <url>: ready, cuda: ..., fingerprint match` or a
+warning with the reason.
+
+- **Same code, same files.** The job is the same folder `"subprocess"` mode
+  writes, and the worker runs the unchanged `retrain_child` on it, but from its
+  own disk. So each job carries a fingerprint: the git commit, uncommitted
+  changes under `drift_pipeline/` or `edge_system/`, and sha256 of every data
+  and checkpoint file the child loads. The worker refuses a mismatch (`409`).
+- **Fallback.** If the worker is unreachable, refuses the job, fails or times
+  out, the node retrains on its own machine instead. The retrain record carries
+  `trained_on`, `device` and `fallback_reason`, and the Models page shows
+  "Last update trained on" with a *fallback* badge, so a CPU retrain is never
+  shown as a GPU one.
+- **One fit at a time** on the worker, because a 4 GB card does not hold two.
+  The nodes' jobs queue there.
+- SDFT / naive / periodic only, as for `"subprocess"`: replay and EWC keep
+  state inside the node between retrains.

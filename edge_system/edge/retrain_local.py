@@ -63,6 +63,12 @@ class RetrainRecord:
     traceback: Optional[str] = None
     skipped: bool = False
     deferred: bool = False    # waiting for the other model's retrain to land
+    # Where the fit ran: "local", or "remote:<worker>" in retrain_process
+    # "remote". A remote retrain that could not run falls back to "local" and
+    # says why, so the dashboard never shows a CPU retrain as a GPU one.
+    trained_on: Optional[str] = None
+    device: Optional[str] = None
+    fallback_reason: Optional[str] = None
 
     @property
     def duration_s(self) -> Optional[float]:
@@ -76,6 +82,8 @@ class RetrainRecord:
             "duration_s": self.duration_s, "ok": self.ok,
             "generation": self.generation, "error": self.error,
             "skipped": self.skipped, "deferred": self.deferred,
+            "trained_on": self.trained_on, "device": self.device,
+            "fallback_reason": self.fallback_reason,
         }
 
 
@@ -195,27 +203,80 @@ class LocalRetrainer:
     def _use_child(self) -> bool:
         from ..config import SYSTEM_CONFIG  # noqa: PLC0415
         from .retrain_child import CHILD_STRATEGIES  # noqa: PLC0415
-        return (SYSTEM_CONFIG["models"].get("retrain_process", "thread") == "subprocess"
+        return (SYSTEM_CONFIG["models"].get("retrain_process", "thread")
+                in ("subprocess", "remote")
                 and self.strategy in CHILD_STRATEGIES)
 
     #: A child that has not finished by then is stuck, not slow.
     CHILD_TIMEOUT_S = 1800
 
-    def _run_in_child(self, rec: RetrainRecord):
-        """Retrain in `retrain_child`, then load its result here and swap it in.
-        Returns the new ModelVersion. See retrain_child for why."""
-        import json  # noqa: PLC0415
+    def _execute_local(self, job, root) -> None:
+        """Run `retrain_child` on `job` on this machine. Machine-wide, one child
+        at a time: each needs ~1.7 GB while it runs, and a demand shock fires
+        every node within a day or two - three children at once is what this
+        exists to avoid. A node waiting here still serves; only its retrain
+        queues."""
         import os  # noqa: PLC0415
-        import shutil  # noqa: PLC0415
         import subprocess  # noqa: PLC0415
         import sys  # noqa: PLC0415
+
+        from filelock import FileLock  # noqa: PLC0415
+
+        from ..config import PROJECT_ROOT  # noqa: PLC0415
+
+        with FileLock(str(root / "child.lock")), open(job / "child.log", "w") as log:
+            proc = subprocess.run(
+                [sys.executable, "-m", "edge_system.edge.retrain_child", str(job)],
+                cwd=str(PROJECT_ROOT), env=os.environ.copy(),
+                stdout=log, stderr=subprocess.STDOUT, timeout=self.CHILD_TIMEOUT_S)
+        if proc.returncode != 0 or not (job / "result.json").exists():
+            tail = (job / "child.log").read_text(errors="replace").strip().splitlines()[-3:]
+            raise RuntimeError(f"retrain child exited {proc.returncode}: " + " | ".join(tail))
+
+    def _execute(self, rec: RetrainRecord, job, root) -> None:
+        """Produce result.* in `job`: on the remote worker when configured,
+        otherwise - or when the worker cannot deliver - on this machine."""
+        from ..config import SYSTEM_CONFIG  # noqa: PLC0415
+
+        if SYSTEM_CONFIG["models"].get("retrain_process") == "remote":
+            from . import remote_retrain as rr  # noqa: PLC0415
+            url, token = rr.worker_settings()
+            try:
+                if not url:
+                    raise rr.RemoteRetrainError("no retrain worker configured")
+                info = rr.run_remote(job, url, token, read_timeout=self.CHILD_TIMEOUT_S)
+                rec.trained_on = f"remote:{info.get('worker', url)}"
+                rec.device = info.get("device")
+                return
+            except rr.RemoteRetrainError as exc:
+                # Fall back so the demo keeps adapting; the record says so.
+                rec.fallback_reason = str(exc)
+                for name in ("result.pt", "result.zip", "result.json"):
+                    (job / name).unlink(missing_ok=True)
+        self._execute_local(job, root)
+        rec.trained_on = "local"
+        rec.device = self._local_device()
+
+    @staticmethod
+    def _local_device() -> str:
+        try:
+            from drift_pipeline.core_pipeline import DEVICE  # noqa: PLC0415
+            return str(DEVICE)
+        except Exception:  # noqa: BLE001
+            return "unknown"
+
+    def _run_in_child(self, rec: RetrainRecord):
+        """Retrain in `retrain_child` (here or on the remote worker), then load
+        its result here and swap it in. Returns the new ModelVersion. See
+        retrain_child for why."""
+        import json  # noqa: PLC0415
+        import shutil  # noqa: PLC0415
         import tempfile  # noqa: PLC0415
         from pathlib import Path  # noqa: PLC0415
 
         import torch  # noqa: PLC0415
-        from filelock import FileLock  # noqa: PLC0415
 
-        from ..config import PROJECT_ROOT, SYSTEM_CONFIG  # noqa: PLC0415
+        from ..config import SYSTEM_CONFIG  # noqa: PLC0415
         from .retrain_child import strip_teacher  # noqa: PLC0415
 
         root = Path(SYSTEM_CONFIG["paths"]["state_dir"]) / "retrain_jobs"
@@ -234,18 +295,7 @@ class LocalRetrainer:
             else:
                 inf.pricer().save(job / "pricer.zip")
 
-            # Machine-wide, one child at a time: each needs ~1.7 GB while it
-            # runs, and a demand shock fires every node within a day or two -
-            # three children at once is what this exists to avoid. A node
-            # waiting here still serves; only its retrain queues.
-            with FileLock(str(root / "child.lock")), open(job / "child.log", "w") as log:
-                proc = subprocess.run(
-                    [sys.executable, "-m", "edge_system.edge.retrain_child", str(job)],
-                    cwd=str(PROJECT_ROOT), env=os.environ.copy(),
-                    stdout=log, stderr=subprocess.STDOUT, timeout=self.CHILD_TIMEOUT_S)
-            if proc.returncode != 0 or not (job / "result.json").exists():
-                tail = (job / "child.log").read_text(errors="replace").strip().splitlines()[-3:]
-                raise RuntimeError(f"retrain child exited {proc.returncode}: " + " | ".join(tail))
+            self._execute(rec, job, root)
 
             if rec.kind == "forecasting":
                 from drift_pipeline.core_pipeline import DEVICE  # noqa: PLC0415
@@ -273,6 +323,7 @@ class LocalRetrainer:
                 return
             ctrl = self.controller()
             origin = rec.sim_date
+            rec.trained_on, rec.device = "local", self._local_device()
 
             if rec.kind == "forecasting":
                 # Fine-tune a private copy. The controller trains its forecaster
