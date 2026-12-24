@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Status } from './api'
 import { useAuth } from './auth'
 import { usePoll, type Poll } from './hooks'
@@ -26,6 +26,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toastState, setToast] = useState<{ message: string; kind: 'ok' | 'err' } | null>(null)
   const timer = useRef<number>(undefined)
   const status = usePoll(api.status, 2000)
+  const playing = status.data?.sim?.mode === 'playing'
+  useEffect(() => {
+    if (!playing) return
+    const id = window.setInterval(() => { if (!document.hidden) status.refresh() }, 500)
+    return () => window.clearInterval(id)
+  }, [playing, status.refresh])
 
   const toast = useCallback((message: string, kind: 'ok' | 'err' = 'ok') => {
     setToast({ message, kind })

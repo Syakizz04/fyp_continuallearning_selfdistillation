@@ -96,6 +96,28 @@ export default function Rules() {
   const base = products.data?.find(p => p.sku === sku)?.base_price
   const ratio = rules.data?.global.unit_cost_ratio ?? 0.7
 
+  // ── per-SKU (inline row edit) ────────────────────────────────────────────
+  const [editingSku, setEditingSku] = useState<string | null>(null)
+  const [inline, setInline] = useState({ min: '', max: '', margin: '', cost: '' })
+  const startInline = (r: SkuRule) => {
+    setEditingSku(r.sku)
+    setInline({
+      min: toNum(r.min_price), max: toNum(r.max_price),
+      margin: toPct(r.min_margin_pct), cost: toNum(r.unit_cost),
+    })
+  }
+  const saveInline = (targetSku: string) => save(async () => {
+    await api.putSku(targetSku, {
+      min_price: fromNum(inline.min), max_price: fromNum(inline.max),
+      min_margin_pct: fromPct(inline.margin), unit_cost: fromNum(inline.cost),
+    })
+    setEditingSku(null)
+  }, `Rule saved for ${targetSku}`)
+  const onInlineKey = (e: React.KeyboardEvent, targetSku: string) => {
+    if (e.key === 'Enter') { e.preventDefault(); void saveInline(targetSku) }
+    else if (e.key === 'Escape') { e.preventDefault(); setEditingSku(null) }
+  }
+
   const gr = rules.data?.global
   const skuTable = (edit: boolean) => (
     <Section title="Products with their own rule">
@@ -103,16 +125,75 @@ export default function Rules() {
         <div className="table-wrap">
           <table className="t">
             <thead><tr><th>SKU</th><th className="num">Min price</th><th className="num">Max price</th><th className="num">Min margin</th><th className="num">Unit cost</th><th>Changed</th>{edit && <th />}</tr></thead>
-            <tbody>{rules.data.skus.map(r => (
-              <tr key={r.sku}>
-                <td className="mono">{r.sku}</td>
-                <td className="num">{money(r.min_price)}</td><td className="num">{money(r.max_price)}</td>
-                <td className="num">{r.min_margin_pct === null ? <span className="faint">global</span> : pct(r.min_margin_pct)}</td>
-                <td className="num">{r.unit_cost === null ? <span className="faint">assumed</span> : money(r.unit_cost)}</td>
-                <td className="caption">{r.updated_by} · {ago(r.updated_at)}</td>
-                {edit && <td><button className="btn btn-sm" onClick={() => { setSku(r.sku); setParams({ sku: r.sku }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Edit</button></td>}
-              </tr>
-            ))}</tbody>
+            <tbody>{rules.data.skus.map(r => {
+              const isEditing = edit && editingSku === r.sku
+              const pBase = products.data?.find(p => p.sku === r.sku)?.base_price
+              if (isEditing) {
+                return (
+                  <tr key={r.sku} className="selected">
+                    <td className="mono">{r.sku}</td>
+                    <td className="num">
+                      <div className="input-affix" style={{ width: 96, marginLeft: 'auto' }}>
+                        <input className="input mono" aria-label={`Min price for ${r.sku}`} inputMode="decimal" placeholder="none"
+                          value={inline.min} onChange={e => setInline({ ...inline, min: e.target.value })} onKeyDown={e => onInlineKey(e, r.sku)} />
+                        <span>$</span>
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div className="input-affix" style={{ width: 96, marginLeft: 'auto' }}>
+                        <input className="input mono" aria-label={`Max price for ${r.sku}`} inputMode="decimal" placeholder="none"
+                          value={inline.max} onChange={e => setInline({ ...inline, max: e.target.value })} onKeyDown={e => onInlineKey(e, r.sku)} />
+                        <span>$</span>
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div className="input-affix" style={{ width: 96, marginLeft: 'auto' }}>
+                        <input className="input mono" aria-label={`Min margin for ${r.sku}`} inputMode="decimal" placeholder="global"
+                          value={inline.margin} onChange={e => setInline({ ...inline, margin: e.target.value })} onKeyDown={e => onInlineKey(e, r.sku)} />
+                        <span>%</span>
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div className="input-affix" style={{ width: 96, marginLeft: 'auto' }}>
+                        <input className="input mono" aria-label={`Unit cost for ${r.sku}`} inputMode="decimal"
+                          placeholder={pBase ? (pBase * ratio).toFixed(2) : 'assumed'}
+                          value={inline.cost} onChange={e => setInline({ ...inline, cost: e.target.value })} onKeyDown={e => onInlineKey(e, r.sku)} />
+                        <span>$</span>
+                      </div>
+                    </td>
+                    <td className="caption">{r.updated_by} · {ago(r.updated_at)}</td>
+                    <td className="tight">
+                      <div className="btn-row" style={{ flexWrap: 'nowrap' }}>
+                        <button className="btn btn-sm btn-primary" onClick={() => saveInline(r.sku)}>Save</button>
+                        <button className="btn btn-sm btn-ghost" onClick={() => setEditingSku(null)}>Cancel</button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              }
+              return (
+                <tr key={r.sku}>
+                  <td className="mono">{r.sku}</td>
+                  <td className="num">{money(r.min_price)}</td><td className="num">{money(r.max_price)}</td>
+                  <td className="num">{r.min_margin_pct === null ? <span className="faint">global</span> : pct(r.min_margin_pct)}</td>
+                  <td className="num" title={r.unit_cost === null ? `Assumed (${pct(ratio)} of base price)` : undefined}>
+                    {r.unit_cost === null ? (pBase != null ? <span className="faint">{money(pBase * ratio)}</span> : <span className="faint">assumed</span>) : money(r.unit_cost)}
+                  </td>
+                  <td className="caption">{r.updated_by} · {ago(r.updated_at)}</td>
+                  {edit && (
+                    <td className="tight">
+                      <div className="btn-row" style={{ flexWrap: 'nowrap' }}>
+                        <button className="btn btn-sm" onClick={() => startInline(r)}>Edit</button>
+                        <button className="btn btn-sm btn-danger" onClick={() => save(async () => {
+                          await api.deleteSku(r.sku)
+                          if (editingSku === r.sku) setEditingSku(null)
+                        }, `Removed the rule for ${r.sku}`)}>Delete</button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              )
+            })}</tbody>
           </table>
         </div>
       )}
@@ -170,7 +251,7 @@ export default function Rules() {
               <label htmlFor="s-sku">Product</label>
               <select id="s-sku" className="select mono" value={sku} onChange={e => { setSku(e.target.value); setParams(e.target.value ? { sku: e.target.value } : {}) }}>
                 <option value="">Choose a product</option>
-                {(products.data ?? []).map(p => <option key={p.sku} value={p.sku}>{p.sku}{p.has_rule ? '  •' : ''}</option>)}
+                {(products.data ?? []).map(p => <option key={p.sku} value={p.sku}>{p.sku}</option>)}
               </select>
               {sku && <span className="hint">base price {money(base)}{existing ? ' · has a custom rule' : ''}</span>}
             </div>
@@ -184,7 +265,6 @@ export default function Rules() {
           </div>
           <div className="btn-row" style={{ marginTop: '1rem' }}>
             <button className="btn btn-primary" disabled={!sku} onClick={() => save(() => api.putSku(sku, draftSku()), `Rule saved for ${sku}`)}>Save product rule</button>
-            {existing && <button className="btn btn-danger" onClick={() => save(() => api.deleteSku(sku), `Removed the rule for ${sku}`)}>Remove rule</button>}
             {sku && <PreviewLine p={sPreview} />}
           </div>
         </div>

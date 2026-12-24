@@ -190,7 +190,7 @@ class Gateway:
             started = time.time()
             skus = self.up.inventory("/skus")
             glob, sku_rules = self.store.global_rule(), self.store.sku_rules()
-            created, errors = 0, []
+            batch, errors = [], []
             for sku in skus:
                 try:
                     stock = self.up.inventory(f"/stock/{sku}")
@@ -204,7 +204,7 @@ class Gateway:
                         errors.append(str(exc)); continue
                     res = gr.apply(float(p["price"]), float(p["base_price"]),
                                    self.effective(sku, float(p["base_price"]), glob, sku_rules))
-                    rid = self.store.add_recommendation({
+                    batch.append({
                         "sku": sku, "channel": ch, "sim_date": sim_date,
                         "model_generation": p.get("model_generation"),
                         "tier": p.get("tier"),
@@ -216,7 +216,7 @@ class Gateway:
                         "true_available": stock.get("true_available"),
                         "forecast_p50_total": fc.get("total_p50") if fc else None,
                     })
-                    created += rid is not None
+            created = self.store.add_recommendations_batch(batch)
             self.last_generated = sim_date
             self.last_generation = {"sim_date": sim_date, "created": created,
                                     "skus": len(skus), "errors": errors[:10],
@@ -661,12 +661,14 @@ def list_recommendations(status: Optional[str] = None, sku: Optional[str] = None
 @api.get("/recommendations/page")
 def page_recommendations(status: Optional[str] = None, channel: Optional[str] = None,
                          q: Optional[str] = None, bound: bool = False,
+                         exclude_superseded: bool = False,
                          limit: int = 50, offset: int = 0) -> Dict:
     """One page plus the total, so the table can page server-side: a long run
     accumulates thousands of rows (SKUs x channels x days)."""
     store = gw().store
     limit, offset = _limit(limit, 500), _offset(offset)
-    filt = dict(status=status, channel=channel, q=q, bound=bound)
+    filt = dict(status=status, channel=channel, q=q, bound=bound,
+                exclude_superseded=exclude_superseded)
     return {"items": _with_display(store.recommendations(**filt, limit=limit, offset=offset)),
             "total": store.count_recommendations(**filt),
             "limit": limit, "offset": offset}
@@ -681,13 +683,13 @@ def generate(body: GenerateIn) -> Dict:
 @api.post("/recommendations/{rec_id}/approve")
 def approve(rec_id: int, body: DecisionIn, request: Request) -> Dict:
     return _with_display([gw().store.decide(rec_id, "approve", user=actor(request),
-                                            note=body.note)])[0]
+                                            note=body.note, follow_superseded=True)])[0]
 
 
 @api.post("/recommendations/{rec_id}/reject")
 def reject(rec_id: int, body: DecisionIn, request: Request) -> Dict:
     return _with_display([gw().store.decide(rec_id, "reject", user=actor(request),
-                                            note=body.note)])[0]
+                                            note=body.note, follow_superseded=True)])[0]
 
 
 @api.post("/recommendations/bulk")
@@ -697,7 +699,8 @@ def bulk(body: BulkDecisionIn, request: Request) -> Dict:
     done, failed = [], []
     for rid in body.ids:
         try:
-            gw().store.decide(rid, body.action, user=actor(request), note=body.note)
+            gw().store.decide(rid, body.action, user=actor(request), note=body.note,
+                              follow_superseded=True)
             done.append(rid)
         except DecisionError as exc:
             failed.append({"id": rid, "status": exc.status, "detail": str(exc)})

@@ -263,6 +263,36 @@ class Store:
                 (row["sku"], row["channel"], row["sim_date"]))
         return new_id
 
+    def add_recommendations_batch(self, recs: Iterable[Dict]) -> int:
+        """Insert a full day's recommendations and supersede older pending rows
+        in a single SQLite transaction, so no concurrent poll ever sees a
+        half-superseded day."""
+        created = 0
+        now = time.time()
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                for rec in recs:
+                    row = {c: rec.get(c) for c in _REC_COLS}
+                    row["bound_by"] = json.dumps(list(row["bound_by"] or []))
+                    row["conflict"] = int(bool(row["conflict"]))
+                    cur = self._conn.execute(
+                        f"INSERT OR IGNORE INTO recommendations (created_at, {', '.join(_REC_COLS)}) "
+                        f"VALUES (?, {', '.join('?' for _ in _REC_COLS)})",
+                        (now, *[row[c] for c in _REC_COLS]))
+                    if cur.rowcount == 0:
+                        continue
+                    created += 1
+                    self._conn.execute(
+                        "UPDATE recommendations SET status = 'superseded' "
+                        "WHERE sku = ? AND channel = ? AND status = 'pending' AND sim_date < ?",
+                        (row["sku"], row["channel"], row["sim_date"]))
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        return created
+
     def set_live(self, rec_id: int, price: float, source: str) -> None:
         with self._lock:
             self._conn.execute(
@@ -274,12 +304,15 @@ class Store:
         return rows[0] if rows else None
 
     @staticmethod
-    def _rec_where(status, sku, channel, sim_date, ids, q, bound) -> tuple:
+    def _rec_where(status, sku, channel, sim_date, ids, q, bound,
+                   exclude_superseded: bool = False) -> tuple:
         where, args = [], []
         if status:
             if status not in STATUSES:
                 raise ValueError(f"unknown status {status!r}; have {STATUSES}")
             where.append("r.status = ?"); args.append(status)
+        elif exclude_superseded:
+            where.append("r.status != 'superseded'")
         for col, val in (("r.sku", sku), ("r.channel", channel), ("r.sim_date", sim_date)):
             if val:
                 where.append(f"{col} = ?"); args.append(val)
@@ -296,8 +329,10 @@ class Store:
     def recommendations(self, *, status: Optional[str] = None, sku: Optional[str] = None,
                         channel: Optional[str] = None, sim_date: Optional[str] = None,
                         ids: Optional[Iterable[int]] = None, q: Optional[str] = None,
-                        bound: bool = False, limit: int = 200, offset: int = 0) -> List[Dict]:
-        where, args = self._rec_where(status, sku, channel, sim_date, ids, q, bound)
+                        bound: bool = False, exclude_superseded: bool = False,
+                        limit: int = 200, offset: int = 0) -> List[Dict]:
+        where, args = self._rec_where(status, sku, channel, sim_date, ids, q, bound,
+                                      exclude_superseded=exclude_superseded)
         sql = ("SELECT r.*, d.action AS decision, d.user AS decided_by, d.note AS decision_note, "
                "d.ts AS decided_at, d.applied_price FROM recommendations r "
                "LEFT JOIN decisions d ON d.recommendation_id = r.id" + where +
@@ -314,8 +349,9 @@ class Store:
     def count_recommendations(self, *, status: Optional[str] = None,
                               sku: Optional[str] = None, channel: Optional[str] = None,
                               sim_date: Optional[str] = None, q: Optional[str] = None,
-                              bound: bool = False) -> int:
-        where, args = self._rec_where(status, sku, channel, sim_date, None, q, bound)
+                              bound: bool = False, exclude_superseded: bool = False) -> int:
+        where, args = self._rec_where(status, sku, channel, sim_date, None, q, bound,
+                                      exclude_superseded=exclude_superseded)
         return int(self._conn.execute(
             "SELECT COUNT(*) FROM recommendations r" + where, args).fetchone()[0])
 
@@ -335,7 +371,7 @@ class Store:
     # ── Decisions ───────────────────────────────────────────────────────────
 
     def decide(self, rec_id: int, action: str, *, user: str,
-               note: Optional[str] = None) -> Dict:
+               note: Optional[str] = None, follow_superseded: bool = False) -> Dict:
         if action not in ("approve", "reject"):
             raise DecisionError(400, f"action must be approve or reject, got {action!r}")
         if not user or not user.strip():
@@ -344,6 +380,12 @@ class Store:
             rec = self.recommendation(rec_id)
             if rec is None:
                 raise DecisionError(404, f"no recommendation {rec_id}")
+            if rec["status"] == "superseded" and follow_superseded:
+                latest = self.recommendations(status="pending", sku=rec["sku"],
+                                              channel=rec["channel"], limit=1)
+                if latest:
+                    rec = latest[0]
+                    rec_id = rec["id"]
             if rec["status"] != "pending":
                 raise DecisionError(409, f"recommendation {rec_id} is {rec['status']}, "
                                          f"only pending ones can be decided")

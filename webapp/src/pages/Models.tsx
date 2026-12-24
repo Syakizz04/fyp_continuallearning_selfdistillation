@@ -1,4 +1,4 @@
-import { api } from '../api'
+import { api, type RetrainHistoryItem } from '../api'
 import { CheckPanels } from '../charts/Charts'
 import { Sparkline } from '../charts/Micro'
 import { ChannelKey, Empty, ErrorBox, PageHead, Pager, Section } from '../components/ui'
@@ -6,6 +6,18 @@ import { ago, channelColor, num, shortDate } from '../format'
 import { usePaged, usePoll } from '../hooks'
 
 const KIND = { forecasting: 'Demand forecaster', rl: 'Pricing model' } as const
+
+/** Where a channel's latest model update was trained: on a retrain worker's GPU
+ *  elsewhere on the network, or on this machine (by design or as a fallback). */
+function trainedOn(history: RetrainHistoryItem[] | undefined) {
+  const last = [...(history ?? [])].reverse().find(r => r.ok && r.trained_on)
+  if (!last) return null
+  const hw = last.device?.startsWith('cuda') ? 'GPU' : 'CPU'
+  const secs = last.duration_s == null ? '' : ` · ${num(last.duration_s, 0)} s`
+  const where = last.trained_on!.startsWith('remote:')
+    ? `${last.trained_on!.slice('remote:'.length)} ${hw}` : `This machine ${hw}`
+  return { text: where + secs, fallback: last.fallback_reason ?? null, device: last.device ?? '' }
+}
 
 type Tone = 'good' | 'warn' | 'alert' | ''
 /** A manager's reading of one detector: plain words, from the same numbers the
@@ -90,6 +102,12 @@ export default function Models() {
                     <tr><td title="Retrain the forecaster when MASE is above this several checks running">Forecast alarm</td><td>{st?.fc_provisional ? `${num(st.fc_threshold, 3)} · provisional` : st?.fc_warmup_left ? `calibrating · ${st.fc_warmup_left}d` : num(st?.fc_threshold, 3)}</td></tr>
                     <tr><td>Last forecast check</td><td>{h?.last_fc_check ? ago(h.last_fc_check.ts) : 'not yet'}</td></tr>
                     <tr><td>Checks · warnings</td><td>{num(st?.checks)} · {num(st?.n_events)}</td></tr>
+                    {(() => {
+                      const t = trainedOn(n.model?.history)
+                      return t && <tr><td title="Which machine ran this channel's latest model update">Last update trained on</td>
+                        <td title={t.fallback ? `Retrain worker unavailable: ${t.fallback}` : t.device}>
+                          {t.text}{t.fallback && <> <span className="badge badge-warn">fallback</span></>}</td></tr>
+                    })()}
                   </tbody></table>
                   </details>
                 </>

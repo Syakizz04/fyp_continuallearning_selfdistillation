@@ -1,12 +1,11 @@
 import { type ComponentType, type ReactNode, type SVGProps, useEffect, useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { useApp } from '../context'
-import { useDesign, useTo, toV1, toV2, V2 } from '../design'
 import { channelLabel, longDate } from '../format'
 import { Callout } from './ui'
-import { IconBox, IconChart, IconClock, IconGrid, IconPlay, IconPulse, IconSliders, IconSync, IconTag, IconUser } from './icons'
+import { IconBox, IconClock, IconGrid, IconPlay, IconPulse, IconSliders, IconSync, IconTag, IconUser } from './icons'
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>
 interface NavItem { to: string; label: string; icon: Icon; end?: boolean; count?: boolean; operator?: boolean }
@@ -26,28 +25,9 @@ const NAV_SYSTEM: NavItem[] = [
   { to: '/accounts', label: 'Accounts', icon: IconUser, operator: true },
 ]
 
-// v2: business-first. What a manager acts on sits on top; how the system
-// works (sync internals, models, the simulator) sits under System.
-const NAV_V2: NavItem[] = [
-  { to: V2, label: 'Today', icon: IconGrid, end: true },
-  { to: `${V2}/prices`, label: 'Prices', icon: IconTag, count: true },
-  { to: `${V2}/stock`, label: 'Stock', icon: IconChart },
-  { to: `${V2}/products`, label: 'Products', icon: IconBox },
-  { to: `${V2}/rules`, label: 'Pricing rules', icon: IconSliders },
-  { to: `${V2}/history`, label: 'History', icon: IconClock },
-]
-const NAV_V2_SYSTEM: NavItem[] = [
-  { to: `${V2}/models`, label: 'Model health', icon: IconPulse },
-  { to: `${V2}/sync`, label: 'Sync details', icon: IconSync },
-  { to: `${V2}/simulation`, label: 'Simulation', icon: IconPlay, operator: true },
-  { to: `${V2}/accounts`, label: 'Accounts', icon: IconUser, operator: true },
-]
-
-/** Shown in both designs, on every page, while any channel is cut off. */
+/** Shown on every page while any channel is cut off. */
 function OfflineBanner() {
   const { status } = useApp()
-  const to = useTo()
-  const design = useDesign()
   const off = status.data?.sim?.partition ?? []
   if (!off.length) return null
   const names = off.map(channelLabel).join(', ')
@@ -55,7 +35,7 @@ function OfflineBanner() {
     <div style={{ marginBottom: '1rem' }}>
       <Callout kind="warn">
         <strong>{names} {off.length > 1 ? 'are' : 'is'} offline</strong>: can't reach central stock, selling from the stock {off.length > 1 ? 'they hold' : 'it holds'} until reconnected.{' '}
-        <Link to={to('/inventory')}>{design === 'v2' ? 'Sync details' : <>Stock &amp; sync</>}</Link>
+        <Link to="/inventory">Stock &amp; sync</Link>
       </Callout>
     </div>
   )
@@ -104,19 +84,6 @@ function RetrainBanner() {
   )
 }
 
-function DesignSwitch() {
-  const design = useDesign()
-  const { pathname, search } = useLocation()
-  const other = design === 'v2' ? toV1(pathname) : toV2(pathname)
-  return (
-    <div className="caption" style={{ display: 'flex', gap: '.45rem', alignItems: 'center', marginTop: '.5rem' }}>
-      Design
-      <Link className={`btn btn-sm${design === 'v1' ? ' btn-primary' : ' btn-ghost'}`} to={design === 'v1' ? pathname + search : other + search}>v1</Link>
-      <Link className={`btn btn-sm${design === 'v2' ? ' btn-primary' : ' btn-ghost'}`} to={design === 'v2' ? pathname + search : other + search}>v2</Link>
-    </div>
-  )
-}
-
 const MODE: Record<string, string> = {
   starting: 'Setting up', resetting: 'Resetting', paused: 'Paused', playing: 'Running',
   finished: 'Run complete', error: 'Error',
@@ -129,7 +96,6 @@ function Clock() {
   const act = async (a: 'play' | 'pause' | 'step') => {
     try { await api.simAction(a); bump() } catch (e) { toast(e instanceof ApiError ? e.message : String(e), 'err') }
   }
-  const to = useTo()
   const busy = !canEdit || !sim || ['starting', 'resetting', 'error', 'finished'].includes(sim.mode)
   return (
     <div className="foot-block">
@@ -151,7 +117,7 @@ function Clock() {
             ? <button className="btn btn-sm" disabled={!canEdit} onClick={() => act('pause')}>Pause</button>
             : <button className="btn btn-sm" disabled={busy} onClick={() => act('play')}>Play</button>}
           <button className="btn btn-sm" disabled={busy || sim.mode === 'playing'} onClick={() => act('step')}>Next day</button>
-          <Link className="btn btn-sm btn-ghost" to={to('/simulation')} style={{ flex: '0 0 auto', padding: '.28rem .55rem' }}>⋯</Link>
+          <Link className="btn btn-sm btn-ghost" to="/simulation" style={{ flex: '0 0 auto', padding: '.28rem .55rem' }}>⋯</Link>
         </div>
       )}
       <div className="foot-services"><ServiceDots /></div>
@@ -188,8 +154,6 @@ function UserField() {
 export function Shell({ children }: { children: ReactNode }) {
   const { status, canEdit } = useApp()
   const pending = status.data?.counts.pending ?? 0
-  const design = useDesign()
-  const [top, sys] = design === 'v2' ? [NAV_V2, NAV_V2_SYSTEM] : [NAV, NAV_SYSTEM]
   const visible = (items: NavItem[]) => items.filter(n => canEdit || !n.operator)
   const item = (n: NavItem) => (
     <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'active' : '')}>
@@ -201,18 +165,18 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <aside className="sidebar">
-        <Link className="brand" to={design === 'v2' ? V2 : '/'} title="Home">
+        <Link className="brand" to="/" title="Home">
           <div className="brand-mark" aria-hidden />
           <div className="brand-name">Shelfsense</div>
         </Link>
         <nav className="nav">
-          {visible(top).map(item)}
+          {visible(NAV).map(item)}
           <div className="nav-section">System</div>
-          {visible(sys).map(item)}
+          {visible(NAV_SYSTEM).map(item)}
         </nav>
         <div className="sidebar-foot">
           <Clock />
-          <div className="foot-block"><UserField /><DesignSwitch /></div>
+          <div className="foot-block"><UserField /></div>
         </div>
       </aside>
       <main className="main"><div className="page"><OfflineBanner /><RetrainBanner />{children}</div></main>

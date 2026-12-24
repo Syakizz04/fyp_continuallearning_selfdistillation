@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { DLink } from '../components/DLink'
+import { Link } from 'react-router-dom'
 import { api, ApiError, type RecStatus, type Recommendation } from '../api'
 import { Decide } from '../components/Decide'
 import { PriceBand } from '../charts/Micro'
 import { BoundBadges, Callout, ChannelKey, Empty, ErrorBox, PageHead, Pager, PriceMove, ReadOnly, StatusBadge, Tabs } from '../components/ui'
 import { useApp } from '../context'
-import { ago, channelLabel, longDate, money, num, pct, recContext, shortDate } from '../format'
+import { ago, channelLabel, longDate, money, num, pct, shortDate } from '../format'
 import { usePoll } from '../hooks'
 
 type Tab = 'pending' | 'mine' | 'all'
@@ -26,18 +26,46 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
   // and catch a second click. Cleared whenever the view itself changes.
   const [held, setHeld] = useState<Map<number, { rec: Recommendation; index: number }>>(new Map())
 
+  const currentDay = status.data?.sim?.sim_date ?? status.data?.sim_date ?? null
+  const generatedDay = status.data?.last_generation?.sim_date ?? null
+  const calculating = tab === 'pending' && currentDay != null && generatedDay !== currentDay
+
   // Any filter change starts again from the first page.
   useEffect(() => { setOffset(0); setPicked(new Set()) }, [tab, channel, statusFilter, q, onlyBound])
+  useEffect(() => { setPicked(new Set()) }, [currentDay])
   useEffect(() => { setHeld(new Map()) }, [tab, channel, statusFilter, q, onlyBound, offset, limit, status.data?.display_date])
 
   const recs = usePoll(() => api.recommendationsPage({
     status: tab === 'pending' ? 'pending' : (statusFilter || undefined),
-    channel: channel || undefined, q: q.trim() || undefined, bound: onlyBound, limit, offset,
+    channel: channel || undefined, q: q.trim() || undefined, bound: onlyBound,
+    exclude_superseded: tab === 'all' && !statusFilter,
+    limit, offset,
   }), 4000, [tab, channel, statusFilter, q, onlyBound, limit, offset, version])
   const mine = usePoll(() => api.decisions(user || undefined), tab === 'mine' ? 5000 : null, [tab, user, version])
 
-  const fetched = recs.data?.items ?? []
+  // While the next day's recommendations are being generated, poll status
+  // faster than the global 2 s interval so we don't miss the ready window
+  // between days, then refresh the page in place without wiping recs.data.
+  useEffect(() => {
+    if (!calculating) return
+    const id = window.setInterval(() => { if (!document.hidden) status.refresh() }, 300)
+    return () => window.clearInterval(id)
+  }, [calculating, status.refresh])
+
+  useEffect(() => {
+    if (tab === 'pending' && currentDay != null && generatedDay === currentDay) {
+      recs.refresh()
+    }
+  }, [tab, currentDay, generatedDay, recs.refresh])
+
+  const rawFetched = recs.data?.items ?? []
+  const stale = tab === 'pending' && currentDay != null && rawFetched.length > 0 && rawFetched.every(r => r.sim_date !== currentDay)
+  const waitingForDay = calculating || stale
+  const fetched = tab === 'pending'
+    ? (currentDay != null ? rawFetched.filter(r => r.sim_date === currentDay && r.status === 'pending') : rawFetched.filter(r => r.status === 'pending'))
+    : rawFetched.filter(r => r.status !== 'superseded')
   const rows = (() => {
+    if (waitingForDay) return []
     if (!held.size) return fetched
     const out = fetched.filter(r => !held.has(r.id))
     ;[...held.values()].sort((a, b) => a.index - b.index)
@@ -93,7 +121,7 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
                 <tr key={d.id}>
                   <td className="mono faint">{ago(d.ts)}</td>
                   <td className="mono">{shortDate(d.display_date)}</td>
-                  <td className="mono"><DLink to={`/products/${d.sku}`}>{d.sku}</DLink></td>
+                  <td className="mono"><Link to={`/products/${d.sku}`}>{d.sku}</Link></td>
                   <td><ChannelKey channel={d.channel} /></td>
                   <td><StatusBadge status={d.action === 'approve' ? 'approved' : 'rejected'} /></td>
                   <td className="num"><PriceMove raw={d.raw_price} final={d.final_price} /></td>
@@ -124,7 +152,7 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
               <select className="select" value={statusFilter} onChange={e => setStatusFilter(e.target.value as RecStatus | '')} aria-label="Status">
                 <option value="">Any status</option>
                 <option value="pending">Pending</option><option value="approved">Approved</option>
-                <option value="rejected">Rejected</option><option value="superseded">Superseded</option>
+                <option value="rejected">Rejected</option>
               </select>
             )}
             <label className="caption" style={{ display: 'inline-flex', gap: '.35rem', alignItems: 'center', cursor: 'pointer' }}>
@@ -141,6 +169,10 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
           </div>
 
           {recs.error ? <ErrorBox error={recs.error} what="recommendations" />
+            : waitingForDay
+              ? <Empty title="Calculating recommendations…">
+                  Waiting for {longDate(status.data?.display_date)} prices to finish generating.
+                </Empty>
             : !recs.loading && !rows.length
               ? <Empty title={tab === 'pending' ? 'Nothing awaiting a decision' : 'No recommendations match'}>
                   {tab === 'pending' ? 'The next trading day brings new ones.' : 'Try clearing the filters.'}
@@ -163,8 +195,7 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
                         {canEdit && <td>{r.status === 'pending' && <input type="checkbox" aria-label={`Select ${r.sku} ${r.channel}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} />}</td>}
                         <td className="mono">{shortDate(r.display_date)}</td>
                         <td>
-                          <div className="mono"><DLink to={`/products/${r.sku}`}>{r.sku}</DLink></div>
-                          {recContext(r) && <div className="caption" style={{ maxWidth: 280, whiteSpace: 'normal' }}>{recContext(r)}</div>}
+                          <div className="mono"><Link to={`/products/${r.sku}`}>{r.sku}</Link></div>
                         </td>
                         <td><ChannelKey channel={r.channel} /></td>
                         <td className="num">{money(r.status === 'pending' ? r.shelf_price : r.live_price)}</td>

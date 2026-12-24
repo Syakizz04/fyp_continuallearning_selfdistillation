@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DLink } from '../components/DLink'
+import { Link } from 'react-router-dom'
 import { api, type HistoryItem } from '../api'
 import { ChannelKey, Empty, ErrorBox, PageHead, Pager } from '../components/ui'
 import { useApp } from '../context'
@@ -36,11 +36,11 @@ function Row({ it }: { it: HistoryItem }) {
   switch (it.kind) {
     case 'decision':
       main = <><strong>{it.user}</strong> {it.action === 'approve' ? 'approved' : 'rejected'}{' '}
-        <DLink className="mono" to={`/products/${it.sku}`}>{it.sku}</DLink> · <ChannelKey channel={it.channel} /> · <span className="mono">{money(it.price)}</span>
+        <Link className="mono" to={`/products/${it.sku}`}>{it.sku}</Link> · <ChannelKey channel={it.channel} /> · <span className="mono">{money(it.price)}</span>
         {it.note && <span className="muted"> · “{it.note}”</span>}</>
       break
     case 'rule':
-      main = <><strong>{it.user}</strong> changed {it.scope === 'global' ? 'the global rule' : <>the rule for <DLink className="mono" to={`/products/${it.sku}`}>{it.sku}</DLink></>}
+      main = <><strong>{it.user}</strong> changed {it.scope === 'global' ? 'the global rule' : <>the rule for <Link className="mono" to={`/products/${it.sku}`}>{it.sku}</Link></>}
         <div className="list-meta mono">{ruleDiff(it.before, it.after)}</div></>
       break
     case 'recommendations':

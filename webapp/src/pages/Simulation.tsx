@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DLink } from '../components/DLink'
+import { Link } from 'react-router-dom'
 import { api, ApiError, type SimState } from '../api'
 import { SimDaysChart } from '../charts/Charts'
 import { SparkBars, Sparkline } from '../charts/Micro'
@@ -238,7 +238,7 @@ export default function Simulation() {
             </table>
             </div>
           )}
-          <div style={{ marginTop: '.8rem' }}><DLink to="/recommendations">Decide today's prices →</DLink></div>
+          <div style={{ marginTop: '.8rem' }}><Link to="/recommendations">Decide today's prices →</Link></div>
         </div>
       </div>
 

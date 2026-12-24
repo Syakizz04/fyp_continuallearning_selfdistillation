@@ -1,7 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { DLink } from '../components/DLink'
-import { useTo } from '../design'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, type Recommendation } from '../api'
 import { ForecastChart } from '../charts/Charts'
 import { PriceBand, SparkBars, Sparkline } from '../charts/Micro'
@@ -67,7 +65,7 @@ function RowDetail({ sku, simDate }: { sku: string; simDate?: string | null }) {
         ))}</tbody>
       </table>
       <div className="btn-row" style={{ padding: '.5rem .6rem', borderTop: '1px solid var(--grid)' }}>
-        <DLink className="btn btn-sm" to={`/products/${sku}`}>Open product</DLink>
+        <Link className="btn btn-sm" to={`/products/${sku}`}>Open product</Link>
         {canEdit && pending.length > 1 && <button className="btn btn-sm btn-primary" onClick={approveAll}>Approve all {pending.length}</button>}
       </div>
     </div>
@@ -83,7 +81,6 @@ export function ProductList() {
   const [open, setOpen] = useState<string | null>(null)
   const [cursor, setCursor] = useState(0)
   const nav = useNavigate()
-  const to = useTo()
   const tableRef = useRef<HTMLTableElement>(null)
 
   const all = useMemo(() => (products.data ?? []).map(derive), [products.data])
@@ -113,7 +110,7 @@ export function ProductList() {
     else if (e.key === 'ArrowUp' || e.key === 'k') { setCursor(c => Math.max(c - 1, 0)); e.preventDefault() }
     else if (e.key === 'ArrowRight' || e.key === ' ') { if (r) setOpen(o => (o === r.sku && e.key === ' ' ? null : r.sku)); e.preventDefault() }
     else if (e.key === 'ArrowLeft' || e.key === 'Escape') setOpen(null)
-    else if (e.key === 'Enter' && r) nav(to(`/products/${r.sku}`))
+    else if (e.key === 'Enter' && r) nav(`/products/${r.sku}`)
   }
 
   return (
@@ -150,7 +147,7 @@ export function ProductList() {
                       onClick={() => { setCursor(i); setOpen(expanded ? null : p.sku) }}>
                       <td className="mono faint" style={{ textAlign: 'center' }}>{expanded ? '−' : '+'}</td>
                       <td>
-                        <DLink className="mono" to={`/products/${p.sku}`} onClick={e => e.stopPropagation()}>{p.sku}</DLink>
+                        <Link className="mono" to={`/products/${p.sku}`} onClick={e => e.stopPropagation()}>{p.sku}</Link>
                         <div style={{ lineHeight: 1 }}>{p.profile
                           ? <ProductTags profile={p.profile} />
                           : <span className="faint" style={{ fontSize: '.74rem' }}>{p.dept}</span>}</div>
@@ -199,7 +196,7 @@ export function ProductDetail() {
   const products = usePoll(api.products, 10000, [version])
 
   const today = (recs.data ?? []).filter(r => r.sim_date === simDate)
-  const earlier = (recs.data ?? []).filter(r => r.sim_date !== simDate)
+  const earlier = (recs.data ?? []).filter(r => r.sim_date !== simDate && r.status !== 'superseded')
   const prod = products.data?.find(p => p.sku === sku)
   const row = prod ? derive(prod) : undefined
   const stock = today[0]?.true_available ?? recs.data?.[0]?.true_available
@@ -209,9 +206,9 @@ export function ProductDetail() {
 
   return (
     <>
-      <div style={{ marginBottom: '.5rem' }}><DLink to="/products" className="caption">← Products</DLink></div>
+      <div style={{ marginBottom: '.5rem' }}><Link to="/products" className="caption">← Products</Link></div>
       <PageHead title={<span className="mono">{sku}</span>} eyebrow={<>{prod?.profile ? <ProductTags profile={prod.profile} /> : sku.split('_').slice(0, 2).join('_')} · {longDate(status.data?.display_date)}</>}
-        actions={canEdit && <DLink className="btn" to={`/rules?sku=${sku}`}>{skuRule ? 'Edit price rule' : 'Set a price rule'}</DLink>} />
+        actions={canEdit && <Link className="btn" to={`/rules?sku=${sku}`}>{skuRule ? 'Edit price rule' : 'Set a price rule'}</Link>} />
 
       <Strip cols={4}>
         <Metric label="In stock" value={num(stock)}
@@ -260,7 +257,7 @@ export function ProductDetail() {
             </div>}
         {today.some(r => r.inventory_view !== null && r.true_available !== null && r.inventory_view !== r.true_available) && (
           <div style={{ marginTop: '.8rem' }}>
-            <Callout>A channel whose stock view lags the real count can price differently. <DLink to="/inventory">Stock &amp; sync</DLink></Callout>
+            <Callout>A channel whose stock view lags the real count can price differently. <Link to="/inventory">Stock &amp; sync</Link></Callout>
           </div>
         )}
       </Section>

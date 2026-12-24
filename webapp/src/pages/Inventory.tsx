@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { DLink } from '../components/DLink'
+import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { BeliefErrorChart } from '../charts/Charts'
 import { Sparkline } from '../charts/Micro'
@@ -89,7 +89,7 @@ export default function Inventory({ title = 'Stock & sync' }: { title?: string }
             </tr></thead>
             <tbody>{(d?.skus ?? []).map(r => (
               <tr key={r.sku}>
-                <td className="mono"><DLink to={`/products/${r.sku}`}>{r.sku}</DLink></td>
+                <td className="mono"><Link to={`/products/${r.sku}`}>{r.sku}</Link></td>
                 <td className="num"><span className="spark-cell">
                   <Sparkline data={(daily[r.sku] ?? []).map(x => ({ label: shortDate(x.sim_date), v: x.stock }))} zero width={72} height={18} fmt={v => num(v)} />
                   <span className="v">{num(r.true_available)}</span></span></td>

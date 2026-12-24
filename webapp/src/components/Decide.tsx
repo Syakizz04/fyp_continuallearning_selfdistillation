@@ -22,11 +22,12 @@ export function Decide({ rec, onDone }: { rec: Recommendation; onDone?: (decided
       const decided = action === 'approve' ? await api.approve(rec.id) : await api.reject(rec.id)
       const where = channelLabel(rec.channel)
       toast(action === 'approve'
-        ? `Approved ${rec.sku} on ${where} at ${money(rec.final_price)}`
-        : `Rejected ${rec.sku} on ${where}`)
+        ? `Approved ${decided.sku} on ${where} at ${money(decided.final_price)}`
+        : `Rejected ${decided.sku} on ${where}`)
       onDone?.(decided); bump()
     } catch (e) {
       toast(e instanceof ApiError ? e.message : String(e), 'err')
+      if (e instanceof ApiError && e.status === 409) bump()
     } finally { setBusy(false) }
   }
 

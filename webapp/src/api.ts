@@ -303,9 +303,9 @@ export const api = {
 
   recommendations: (p: { status?: RecStatus; sku?: string; channel?: string; sim_date?: string; limit?: number } = {}) =>
     call<Recommendation[]>('GET', `/recommendations${qs(p)}`),
-  recommendationsPage: (p: { status?: RecStatus; channel?: string; q?: string; bound?: boolean; limit: number; offset: number }) =>
+  recommendationsPage: (p: { status?: RecStatus; channel?: string; q?: string; bound?: boolean; exclude_superseded?: boolean; limit: number; offset: number }) =>
     call<{ items: Recommendation[]; total: number; limit: number; offset: number }>('GET',
-      `/recommendations/page${qs({ ...p, bound: p.bound ? 'true' : undefined })}`),
+      `/recommendations/page${qs({ ...p, bound: p.bound ? 'true' : undefined, exclude_superseded: p.exclude_superseded ? 'true' : undefined })}`),
   approve: (id: number, note?: string) => call<Recommendation>('POST', `/recommendations/${id}/approve`, { note }),
   reject: (id: number, note?: string) => call<Recommendation>('POST', `/recommendations/${id}/reject`, { note }),
   bulk: (ids: number[], action: 'approve' | 'reject', note?: string) =>
