@@ -50,11 +50,7 @@ fake_only = pytest.mark.skipif(bool(LIVE), reason="changes state; fake world onl
 SHARED = ["/", "/products", "/products/*", "/recommendations", "/rules",
           "/inventory", "/models", "/history"]
 OPERATOR_ONLY = ["/simulation", "/accounts"]
-# v2, the business-first design, over the same data.
-SHARED_V2 = ["/v2", "/v2/prices", "/v2/stock", "/v2/products", "/v2/products/*", "/v2/rules",
-             "/v2/history", "/v2/models", "/v2/sync"]
-OPERATOR_ONLY_V2 = ["/v2/simulation", "/v2/accounts"]
-ALL = SHARED + OPERATOR_ONLY + SHARED_V2 + OPERATOR_ONLY_V2
+ALL = SHARED + OPERATOR_ONLY
 
 # Text that only reaches the screen when a value went missing on the way.
 JUNK = re.compile(r"\bNaN\b|\bundefined\b|\[object Object\]|\bInfinity\b|Invalid Date")
@@ -174,7 +170,7 @@ def test_operator_page_renders_clean(browser, world, path):
         ctx.close()
 
 
-@pytest.mark.parametrize("path", SHARED + SHARED_V2)
+@pytest.mark.parametrize("path", SHARED)
 def test_viewer_page_renders_clean(browser, world, path):
     ctx, page = new_page(browser, world)
     try:
@@ -184,7 +180,7 @@ def test_viewer_page_renders_clean(browser, world, path):
         assert_rendered(page, path, w)
         # Nothing a viewer can press changes anything.
         for label in ("Approve", "Reject", "Approve selected", "Save rules",
-                      "Save product rule", "Set a price rule", "Approve all", "Edit"):
+                      "Save product rule", "Set a price rule", "Approve all", "Edit", "Delete"):
             n = page.get_by_role("button", name=label, exact=True).count()
             assert n == 0, f"{path}: viewer sees a {label!r} button"
     finally:
@@ -202,65 +198,28 @@ def test_viewer_cannot_reach_operator_pages(browser, world):
             page.goto(path)
             settle(page)
             assert page.url.rstrip("/") == world.url, f"viewer stayed on {path}: {page.url}"
-        for path in OPERATOR_ONLY_V2:
-            page.goto(path)
-            settle(page)
-            assert page.url.rstrip("/") == world.url + "/v2", f"viewer stayed on {path}: {page.url}"
     finally:
         ctx.close()
 
 
-# ── the two designs ─────────────────────────────────────────────────────────
+# ── navigation & banners ────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("start,expect", [("/products", "/v2/products"), ("/recommendations", "/v2/prices"),
-                                          ("/", "/v2"), ("/inventory", "/v2/sync")])
-def test_design_switch_keeps_the_page(browser, world, start, expect):
+def test_logo_goes_home(browser, world):
     ctx, page = new_page(browser, world)
     try:
         sign_in(page, OP, OP_PW)
-        page.goto(start)
-        settle(page)
-        page.get_by_role("link", name="v2", exact=True).click()
-        settle(page)
-        assert page.url == world.url + expect
-        page.get_by_role("link", name="v1", exact=True).click()
-        settle(page)
-        assert page.url.rstrip("/") == (world.url + start).rstrip("/")
-    finally:
-        ctx.close()
-
-
-@pytest.mark.parametrize("start,home", [("/history", "/"), ("/v2/history", "/v2")])
-def test_logo_goes_home_in_its_own_design(browser, world, start, home):
-    ctx, page = new_page(browser, world)
-    try:
-        sign_in(page, OP, OP_PW)
-        page.goto(start)
+        page.goto("/history")
         settle(page)
         page.click("a.brand")
         settle(page)
-        assert page.url.rstrip("/") == (world.url + home).rstrip("/")
-    finally:
-        ctx.close()
-
-
-def test_links_inside_v2_stay_in_v2(browser, world):
-    ctx, page = new_page(browser, world)
-    try:
-        sign_in(page, OP, OP_PW)
-        page.goto("/v2/products")
-        settle(page)
-        page.locator("table a.mono").first.click()
-        settle(page)
-        assert "/v2/products/" in page.url
-        assert "Today" in page.inner_text("nav.nav")
+        assert page.url.rstrip("/") == world.url
     finally:
         ctx.close()
 
 
 @fake_only
-@pytest.mark.parametrize("path", ["/", "/products", "/v2", "/v2/stock"])
-def test_offline_banner_shows_in_both_designs(browser, world, path):
+@pytest.mark.parametrize("path", ["/", "/products"])
+def test_offline_banner_shows(browser, world, path):
     ctx, page = new_page(browser, world)
     try:
         sign_in(page, OP, OP_PW)
@@ -278,7 +237,7 @@ def test_sidebar_says_when_a_model_update_holds_the_clock(browser, world):
     ctx, page = new_page(browser, world)
     try:
         sign_in(page, OP, OP_PW)
-        page.goto("/v2")
+        page.goto("/")
         settle(page)
         assert "model update" not in visible_text(page)
         world.up.waiting_for = ["web"]
@@ -312,14 +271,14 @@ def test_threshold_gap_after_a_retrain_is_shaded_and_named(browser, world):
     ctx, page = new_page(browser, world)
     try:
         sign_in(page, OP, OP_PW)
-        page.goto("/v2/models")
+        page.goto("/models")
         settle(page)
         assert visible_text(page).count("Learning normal level") == 2   # one legend per chart
     finally:
         ctx.close()
 
 
-@pytest.mark.parametrize("path", ["/models", "/v2/models", "/", "/v2"])
+@pytest.mark.parametrize("path", ["/models", "/"])
 def test_drift_warnings_page_five_at_a_time(browser, world, path):
     """6 warnings (2 per channel in the fake world): 5, then 1 on page 2."""
     ctx, page = new_page(browser, world)
