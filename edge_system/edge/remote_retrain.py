@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import zipfile
 from pathlib import Path
@@ -85,8 +86,9 @@ def code_version(root: Path = PROJECT_ROOT) -> Dict:
             return None
         return r.stdout.strip() if r.returncode == 0 else None
 
+    commit = git("rev-parse", "HEAD") or os.environ.get("FYP_GIT_COMMIT")
     status = git("status", "--porcelain", "--untracked-files=no", "--", *CODE_DIRS)
-    return {"commit": git("rev-parse", "HEAD"),
+    return {"commit": commit,
             "dirty": sorted(line[3:] for line in (status or "").splitlines())}
 
 

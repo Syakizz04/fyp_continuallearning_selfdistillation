@@ -439,23 +439,24 @@ APPLIED_OVERRIDES: List[str] = apply_env_overrides()
 
 def inventory_url() -> str:
     c = SYSTEM_CONFIG
-    return f"http://{c['host']}:{c['inventory_port']}"
+    return os.environ.get("FYP_INVENTORY_URL") or f"http://{c['host']}:{c['inventory_port']}"
 
 
 def control_url() -> str:
     c = SYSTEM_CONFIG
-    return f"http://{c['host']}:{c['control_port']}"
+    return os.environ.get("FYP_CONTROL_URL") or f"http://{c['host']}:{c['control_port']}"
 
 
 def node_url(name: str) -> str:
-    return f"http://{SYSTEM_CONFIG['host']}:{channel(name)['port']}"
+    override = os.environ.get(f"FYP_NODE_{name.upper()}_URL")
+    return override or f"http://{SYSTEM_CONFIG['host']}:{channel(name)['port']}"
 
 
 def sim_url() -> str:
     c = SYSTEM_CONFIG
-    return f"http://{c['host']}:{c['sim_port']}"
+    return os.environ.get("FYP_SIM_URL") or f"http://{c['host']}:{c['sim_port']}"
 
 
 def gateway_url() -> str:
     c = SYSTEM_CONFIG
-    return f"http://{c['host']}:{c['gateway_port']}"
+    return os.environ.get("FYP_GATEWAY_URL") or f"http://{c['host']}:{c['gateway_port']}"

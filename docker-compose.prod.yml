@@ -1,0 +1,220 @@
+# Production multi-container Docker Compose stack for Shelfsense (Azure VM or local Docker).
+#
+# Only `gateway` (:8020, mapped to host port 8020 or 80 via SHELFSENSE_PORT) is
+# exposed externally. Redis, control, inventory, all 3 edge nodes, and the
+# simulator communicate strictly over the internal `shelfsense` bridge network.
+#
+# Usage:
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml ps
+#   docker compose -f docker-compose.prod.yml logs -f gateway
+#   docker compose -f docker-compose.prod.yml down
+
+x-shared-env: &shared-env
+  FYP_REDIS_URL: redis://redis:6379/0
+  FYP_POOL_BACKEND: redis
+  FYP_CONTROL_URL: http://control:8000
+  FYP_INVENTORY_URL: http://inventory:8001
+  FYP_NODE_POS_URL: http://edge-pos:8010
+  FYP_NODE_WEB_URL: http://edge-web:8011
+  FYP_NODE_MARKETPLACE_URL: http://edge-marketplace:8012
+  FYP_GATEWAY_URL: http://gateway:8020
+  FYP_SIM_URL: http://simulator:8030
+  FYP_SYNC_POLICY: escrow_quota
+  FYP_DELAY_MS: "50.0"
+  FYP_STATE_DIR: /app/outputs/system/state/demo
+  FYP_EVENTS_DB: /app/outputs/system/state/demo/events.db
+  FYP_REGISTRY_DB: /app/outputs/system/state/demo/registry.db
+  FYP_DECISIONS_DB: /app/outputs/system/state/demo/decisions.db
+  FYP_DATA_DIR: /app/data/processed_m5_v4
+  FYP_BASE_CKPT_DIR: /app/outputs/drift/checkpoints/base_v4
+  FYP_RL_DETECTOR: rolling
+  FYP_FC_SIGNAL: realised
+  FYP_FC_CHECK_EVERY: "1"
+  FYP_RL_WARMUP_DAYS: "14"
+  FYP_FC_WARMUP_DAYS: "14"
+  FYP_RETRAIN_PROCESS: subprocess
+  FYP_INTERNAL_TOKEN: ${FYP_INTERNAL_TOKEN:-shelfsense-internal-change-me}
+  # Optional: offload retraining to a remote CUDA worker (e.g. over Tailscale)
+  FYP_RETRAIN_WORKER_URL: ${FYP_RETRAIN_WORKER_URL:-}
+  FYP_RETRAIN_WORKER_TOKEN: ${FYP_RETRAIN_WORKER_TOKEN:-}
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --appendfsync everysec --save ""
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - shelfsense
+
+  control:
+    image: shelfsense-light:latest
+    build:
+      context: .
+      target: runtime-light
+    restart: unless-stopped
+    command: uvicorn edge_system.control.service:app --host 0.0.0.0 --port 8000
+    environment:
+      <<: *shared-env
+    volumes:
+      - state-data:/app/outputs/system/state
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - shelfsense
+
+  inventory:
+    image: shelfsense-light:latest
+    pull_policy: never
+    restart: unless-stopped
+    command: uvicorn edge_system.inventory.service:app --host 0.0.0.0 --port 8001
+    environment:
+      <<: *shared-env
+    volumes:
+      - state-data:/app/outputs/system/state
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8001/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - shelfsense
+
+  edge-pos:
+    image: shelfsense-edge:latest
+    build:
+      context: .
+      target: runtime-edge
+      args:
+        FYP_GIT_COMMIT: ${FYP_GIT_COMMIT:-}
+    restart: unless-stopped
+    command: uvicorn edge_system.edge.service:app --host 0.0.0.0 --port 8010
+    environment:
+      <<: *shared-env
+      FYP_NODE: pos
+      FYP_STRATEGY: sdft
+    depends_on:
+      control:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8010/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+    networks:
+      - shelfsense
+
+  edge-web:
+    image: shelfsense-edge:latest
+    pull_policy: never
+    restart: unless-stopped
+    command: uvicorn edge_system.edge.service:app --host 0.0.0.0 --port 8011
+    environment:
+      <<: *shared-env
+      FYP_NODE: web
+      FYP_STRATEGY: sdft
+    depends_on:
+      control:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8011/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+    networks:
+      - shelfsense
+
+  edge-marketplace:
+    image: shelfsense-edge:latest
+    pull_policy: never
+    restart: unless-stopped
+    command: uvicorn edge_system.edge.service:app --host 0.0.0.0 --port 8012
+    environment:
+      <<: *shared-env
+      FYP_NODE: marketplace
+      FYP_STRATEGY: sdft
+    depends_on:
+      control:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8012/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+    networks:
+      - shelfsense
+
+  gateway:
+    image: shelfsense-light:latest
+    pull_policy: never
+    restart: unless-stopped
+    command: uvicorn edge_system.gateway.service:app --host 0.0.0.0 --port 8020
+    ports:
+      - "${SHELFSENSE_PORT:-8020}:8020"
+    environment:
+      <<: *shared-env
+    volumes:
+      - state-data:/app/outputs/system/state
+    depends_on:
+      edge-pos:
+        condition: service_healthy
+      edge-web:
+        condition: service_healthy
+      edge-marketplace:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8020/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - shelfsense
+
+  simulator:
+    image: shelfsense-light:latest
+    pull_policy: never
+    restart: unless-stopped
+    command: uvicorn edge_system.sim.service:app --host 0.0.0.0 --port 8030
+    environment:
+      <<: *shared-env
+      FYP_SIM_CONFIG: '{"n_skus":10,"pricing":"node","initial_cover_days":10.0,"max_ticks":400,"sku_select":"top","sku_max_gap_days":21,"sku_per_dept":5}'
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8030/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - shelfsense
+
+volumes:
+  redis-data:
+  state-data:
+
+networks:
+  shelfsense:
+    driver: bridge
