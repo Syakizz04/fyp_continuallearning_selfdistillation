@@ -11,6 +11,10 @@ import App from './App'
 import { AuthGate } from './auth'
 import { AppProvider } from './context'
 
+if (localStorage.getItem('shelfsense_theme') === 'dark') {
+  document.documentElement.dataset.theme = 'dark'
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>

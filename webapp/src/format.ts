@@ -63,8 +63,8 @@ export const channelLabel = (c: string) => CHANNEL_LABEL[c] ?? c
 // accent of its day - and is now indigo; marketplace was purple
 // (#7A5BC9) and too close to the blue. All three pass the palette validator
 // (all pairs, light surface) and stay clear of the status red/green/amber.
-const CHANNEL_HEX: Record<string, string> = { pos: '#3D3FAA', web: '#D06A2C', marketplace: '#B04BC0' }
-export const channelColor = (c: string) => CHANNEL_HEX[c] ?? '#8A8A84'
+const CHANNEL_VAR: Record<string, string> = { pos: 'var(--ch-pos)', web: 'var(--ch-web)', marketplace: 'var(--ch-marketplace)' }
+export const channelColor = (c: string) => CHANNEL_VAR[c] ?? 'var(--ink-3)'
 
 export const BOUND_LABEL: Record<string, string> = {
   min_margin: 'Margin floor', min_price: 'Min price', max_price: 'Max price',

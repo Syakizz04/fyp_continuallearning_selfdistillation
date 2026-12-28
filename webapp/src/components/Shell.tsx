@@ -3,7 +3,7 @@ import { Link, NavLink } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { useApp } from '../context'
-import { channelLabel, longDate } from '../format'
+import { channelLabel, longDate, shortDate } from '../format'
 import { Callout } from './ui'
 import { IconBox, IconClock, IconGrid, IconPlay, IconPulse, IconSliders, IconSync, IconTag, IconUser } from './icons'
 
@@ -58,30 +58,7 @@ function useHoldSince(waiting: string[] | undefined): number | null {
 
 const minutes = (ms: number) => {
   const m = Math.floor(ms / 60000)
-  return m < 1 ? 'under a minute' : m === 1 ? '1 min' : `${m} min`
-}
-
-/** The clock waits for a model update before opening the next day. Shown on
- * every page while it does, instead of a "Running" clock that never moves. */
-function RetrainBanner() {
-  const { status } = useApp()
-  const sim = status.data?.sim
-  const waiting = sim?.waiting_for ?? []
-  const since = useHoldSince(waiting)
-  if (!sim || !waiting.length) return null
-  const names = waiting.map(channelLabel).join(', ')
-  const held = sim.mode === 'playing'
-  return (
-    <div style={{ marginBottom: '1rem' }} role="status">
-      <Callout kind="warn">
-        <strong>{held ? `Holding at ${longDate(status.data?.display_date)}` : 'Model update in progress'}</strong>
-        {': '}{names} {waiting.length > 1 ? 'are' : 'is'} updating {waiting.length > 1 ? 'their models' : 'its model'}
-        {since != null && <> ({minutes(Date.now() - since)} so far)</>}.{' '}
-        {held ? 'The next trading day opens once the new model is serving; prices keep coming from the current one until then.'
-              : 'The next trading day will wait for it when you press Play.'}
-      </Callout>
-    </div>
-  )
+  return m < 1 ? '<1 min' : m === 1 ? '1 min' : `${m} min`
 }
 
 const MODE: Record<string, string> = {
@@ -93,24 +70,54 @@ function Clock() {
   const { status, toast, bump, canEdit } = useApp()
   const s = status.data
   const sim = s?.sim
+  const waiting = sim?.waiting_for ?? []
+  const offline = sim?.partition ?? []
+  const shock = sim?.shock ?? null
+  const holding = waiting.length > 0
+  const since = useHoldSince(waiting)
   const act = async (a: 'play' | 'pause' | 'step') => {
     try { await api.simAction(a); bump() } catch (e) { toast(e instanceof ApiError ? e.message : String(e), 'err') }
   }
   const busy = !canEdit || !sim || ['starting', 'resetting', 'error', 'finished'].includes(sim.mode)
+
+  let statusCls = 'clock-status'
+  let line1: ReactNode = <span style={{ color: 'var(--ink-2)' }}>All models serving</span>
+  let line2: ReactNode = 'All channels online'
+  let statusTip: string | undefined
+  if (!sim) {
+    line1 = 'Simulator offline'
+    line2 = 'Waiting for services…'
+  } else if (holding) {
+    statusCls = 'clock-status warn'
+    const names = waiting.map(channelLabel).join(', ')
+    line1 = <><strong>{names}</strong> retraining{since != null && <> · {minutes(Date.now() - since)}</>}</>
+    line2 = 'Current model serving'
+    statusTip = 'Model updates count as overnight work: the next trading day opens once the new model is serving'
+  } else if (offline.length) {
+    statusCls = 'clock-status warn'
+    const names = offline.map(channelLabel).join(', ')
+    line1 = <><strong>{names}</strong> offline</>
+    line2 = 'Using local stock quota'
+  } else if (shock) {
+    statusCls = 'clock-status accent'
+    line1 = <><strong>Demand ×{shock.multiplier}</strong> shock</>
+    line2 = `Until ${shortDate(shock.display_until ?? shock.until_date)}`
+  }
+
   return (
-    <div className="foot-block">
-      <div className="label">Trading day</div>
+    <div className={`foot-block${holding ? ' holding' : ''}`}>
+      <div className="clock-head">
+        <div className="label">Trading day</div>
+        {holding && <span className="badge badge-warn">Updating</span>}
+      </div>
       <div className="clock-value" style={{ marginTop: '.2rem' }}>{longDate(s?.display_date)}</div>
       <div className="clock-meta">
-        {sim ? <>{sim.mode === 'playing' && sim.waiting_for?.length ? 'Holding' : (MODE[sim.mode] ?? sim.mode)} · day {Math.min(sim.tick + 1, sim.total)}/{sim.total}</> : 'simulator offline'}
+        {sim ? <>{sim.mode === 'playing' && holding ? 'Holding' : (MODE[sim.mode] ?? sim.mode)} · day {Math.min(sim.tick + 1, sim.total)}/{sim.total}</> : 'simulator offline'}
       </div>
-      {sim && !!sim.waiting_for?.length && (
-        <div className="clock-meta" role="status" style={{ color: 'var(--warn)', marginTop: '.15rem' }}
-          title="Model updates count as overnight work: the next trading day opens once the new model is serving">
-          {sim.mode === 'playing' ? 'Waiting for' : 'Updating:'} {sim.waiting_for.map(channelLabel).join(', ')} model{sim.mode === 'playing' ? ' update' : ''}
-        </div>
-      )}
-      {sim && <div className="progress" style={{ marginTop: '.45rem' }}><span style={{ width: `${(sim.tick / Math.max(sim.total, 1)) * 100}%` }} /></div>}
+      <div className={statusCls} role="status" title={statusTip}>
+        <span>{line1}</span>
+        <span>{line2}</span>
+      </div>
       {sim && canEdit && (
         <div className="clock-ctrl">
           {sim.mode === 'playing'
@@ -151,6 +158,37 @@ function UserField() {
   )
 }
 
+function ThemeToggle() {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const toggle = () => {
+    const next = !dark
+    setDark(next)
+    if (next) {
+      document.documentElement.dataset.theme = 'dark'
+      localStorage.setItem('shelfsense_theme', 'dark')
+    } else {
+      delete document.documentElement.dataset.theme
+      localStorage.setItem('shelfsense_theme', 'light')
+    }
+  }
+  return (
+    <button className="btn btn-sm btn-ghost" style={{ marginLeft: 'auto', padding: '.2rem .4rem' }}
+      onClick={toggle} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+      {dark ? (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" width="14" height="14">
+          <circle cx="8" cy="8" r="3" />
+          <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" width="14" height="14">
+          <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5Z" />
+        </svg>
+      )}
+    </button>
+  )
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const { status, canEdit } = useApp()
   const pending = status.data?.counts.pending ?? 0
@@ -165,10 +203,13 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <aside className="sidebar">
-        <Link className="brand" to="/" title="Home">
-          <div className="brand-mark" aria-hidden />
-          <div className="brand-name">Shelfsense</div>
-        </Link>
+        <div className="brand" style={{ justifyContent: 'space-between' }}>
+          <Link to="/" title="Home" style={{ display: 'flex', alignItems: 'center', gap: '.65rem', color: 'inherit', textDecoration: 'none' }}>
+            <div className="brand-mark" aria-hidden />
+            <div className="brand-name">Shelfsense</div>
+          </Link>
+          <ThemeToggle />
+        </div>
         <nav className="nav">
           {visible(NAV).map(item)}
           <div className="nav-section">System</div>
@@ -179,7 +220,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="foot-block"><UserField /></div>
         </div>
       </aside>
-      <main className="main"><div className="page"><OfflineBanner /><RetrainBanner />{children}</div></main>
+      <main className="main"><div className="page"><OfflineBanner />{children}</div></main>
     </div>
   )
 }

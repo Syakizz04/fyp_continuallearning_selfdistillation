@@ -5,10 +5,10 @@
  */
 import { useState } from 'react'
 
-const INK3 = '#8A8A84'
-const ACCENT = '#3A6A82'
-const ALERT = '#A8322D'
-const GRID = '#ECEAE3'
+const INK3 = 'var(--ink-3)'
+const ACCENT = 'var(--accent)'
+const ALERT = 'var(--alert)'
+const GRID = 'var(--grid)'
 
 type Pt = { label?: string; v: number | null }
 
@@ -57,8 +57,8 @@ export function Sparkline({ data, width = 96, height = 26, color = ACCENT, refer
         {lastI >= 0 && <rect x={x(lastI) - 2} y={y(data[lastI].v!) - 2} width={4} height={4} fill={color} />}
         {hover !== null && h?.v !== null && h?.v !== undefined &&
           <>
-            <line x1={x(hover)} x2={x(hover)} y1={0} y2={height} stroke="#1A1A1A" strokeWidth={1} />
-            <rect x={x(hover) - 2.5} y={y(h.v) - 2.5} width={5} height={5} fill={color} stroke="#fff" strokeWidth={1} />
+            <line x1={x(hover)} x2={x(hover)} y1={0} y2={height} stroke="var(--ink)" strokeWidth={1} />
+            <rect x={x(hover) - 2.5} y={y(h.v) - 2.5} width={5} height={5} fill={color} stroke="var(--panel)" strokeWidth={1} />
           </>}
       </svg>
       {h && h.v !== null && <span className="tip" style={{ position: 'absolute', bottom: height + 4, left: '50%', transform: 'translateX(-50%)', minWidth: 0, whiteSpace: 'nowrap', zIndex: 5, pointerEvents: 'none' }}>
@@ -122,10 +122,10 @@ export function PriceBand({ raw, final, base, floor, ceiling, width = 110 }: {
       aria-label={`band ${floor ?? 'none'} to ${ceiling ?? 'none'}, model ${raw.toFixed(2)}, recommended ${final.toFixed(2)}`}>
       <title>{`allowed ${floor !== null ? '$' + floor.toFixed(2) : '—'} – ${ceiling !== null ? '$' + ceiling.toFixed(2) : '—'} · model $${raw.toFixed(2)} · recommended $${final.toFixed(2)}`}</title>
       <line x1={2} x2={width - 2} y1={8} y2={8} stroke={GRID} strokeWidth={2} />
-      <rect x={x(f)} y={5} width={Math.max(1, x(c) - x(f))} height={6} fill="#E4EFEE" />
+      <rect x={x(f)} y={5} width={Math.max(1, x(c) - x(f))} height={6} fill="var(--band-fill)" />
       <line x1={x(base)} x2={x(base)} y1={3} y2={13} stroke={INK3} strokeWidth={1} />
-      {moved && <rect x={x(raw) - 2.5} y={4.5} width={5} height={7} fill="#fff" stroke="#1A1A1A" strokeWidth={1} />}
-      <rect x={x(final) - 2} y={3} width={4} height={10} fill={moved ? ACCENT : '#1A1A1A'} />
+      {moved && <rect x={x(raw) - 2.5} y={4.5} width={5} height={7} fill="var(--panel)" stroke="var(--ink)" strokeWidth={1} />}
+      <rect x={x(final) - 2} y={3} width={4} height={10} fill={moved ? ACCENT : 'var(--ink)'} />
     </svg>
   )
 }

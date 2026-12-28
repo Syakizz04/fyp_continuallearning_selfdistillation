@@ -12,13 +12,13 @@ import {
 import type { CheckRow, DriftEvent, ForecastDay, SimDay } from '../api'
 import { channelColor, channelLabel, num, shortDate, units } from '../format'
 
-const INK2 = '#5A5A55'
-const ACCENT = '#3A6A82'
-const ALERT = '#A8322D'
-const LEARN = '#EEECE5'   // checks with no threshold yet: the channel is learning its normal level
-const HISTORY = '#6B7177'          // theme.py "frozen" grey: observed, not modelled
+const INK2 = 'var(--ink-2)'
+const ACCENT = 'var(--accent)'
+const ALERT = 'var(--alert)'
+const LEARN = 'var(--chart-learn)'   // checks with no threshold yet: the channel is learning its normal level
+const HISTORY = 'var(--ink-3)'          // theme.py "frozen" grey: observed, not modelled
 
-const axis = { stroke: '#D8D6CE', tickLine: false, tick: { fill: INK2 } }
+const axis = { stroke: 'var(--border)', tickLine: false, tick: { fill: INK2 } }
 
 // Chart rows mix the x label, numbers and [lo, hi] band arrays per series key,
 // and recharts reads them by dynamic dataKey, so no narrower type fits.
@@ -69,14 +69,14 @@ export function ForecastChart({ history, daily, height = 300 }: {
           <CartesianGrid vertical={false} />
           <XAxis dataKey="x" {...axis} tickFormatter={shortDate} minTickGap={28} />
           <YAxis {...axis} axisLine={false} width={48} allowDecimals={false} />
-          {today && <ReferenceLine x={today} stroke="#1A1A1A" strokeWidth={1}
+          {today && <ReferenceLine x={today} stroke="var(--ink)" strokeWidth={1}
             label={{ value: 'today', position: 'insideTopRight', fill: INK2, fontSize: 12 }} />}
           <Area dataKey="band" stroke="none" fill={ACCENT} fillOpacity={0.1} isAnimationActive={false} activeDot={false} />
           <Line dataKey="actual" stroke={HISTORY} strokeWidth={2} dot={false} isAnimationActive={false}
-            activeDot={{ r: 4, stroke: '#fff', strokeWidth: 2 }} connectNulls={false} />
+            activeDot={{ r: 4, stroke: 'var(--panel)', strokeWidth: 2 }} connectNulls={false} />
           <Line dataKey="p50" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false}
-            activeDot={{ r: 4, stroke: '#fff', strokeWidth: 2 }} />
-          <Tooltip cursor={{ stroke: '#1A1A1A', strokeWidth: 1 }} isAnimationActive={false}
+            activeDot={{ r: 4, stroke: 'var(--panel)', strokeWidth: 2 }} />
+          <Tooltip cursor={{ stroke: 'var(--ink)', strokeWidth: 1 }} isAnimationActive={false}
             content={({ active, payload, label }) => {
               if (!active || !payload?.length) return null
               const r = payload[0].payload as Row
@@ -150,14 +150,14 @@ export function CheckChart({ series, threshold, metric, events, height = 260, la
             label={{ value: metric === 'mase' ? 'retrain above' : 'retrain below', position: 'insideBottomRight', fill: ALERT, fontSize: 12 }} />}
           {nodes.map(n => (
             <Line key={n} dataKey={n} stroke={channelColor(n)} strokeWidth={2} isAnimationActive={false} connectNulls
-              dot={sparse ? { r: 4, fill: channelColor(n), stroke: '#fff', strokeWidth: 2 } : false}
-              activeDot={{ r: 4, stroke: '#fff', strokeWidth: 2 }} />
+              dot={sparse ? { r: 4, fill: channelColor(n), stroke: 'var(--panel)', strokeWidth: 2 } : false}
+              activeDot={{ r: 4, stroke: 'var(--panel)', strokeWidth: 2 }} />
           ))}
           {nodes.map(n => (
             <Scatter key={`ev_${n}`} dataKey={`ev_${n}`} fill={ALERT} isAnimationActive={false}
-              shape={(p: DotProps) => p.cy == null ? <g /> : <circle cx={p.cx} cy={p.cy} r={5} fill={ALERT} stroke="#fff" strokeWidth={2} />} />
+              shape={(p: DotProps) => p.cy == null ? <g /> : <circle cx={p.cx} cy={p.cy} r={5} fill={ALERT} stroke="var(--panel)" strokeWidth={2} />} />
           ))}
-          <Tooltip cursor={{ stroke: '#1A1A1A', strokeWidth: 1 }} isAnimationActive={false}
+          <Tooltip cursor={{ stroke: 'var(--ink)', strokeWidth: 1 }} isAnimationActive={false}
             content={({ active, payload, label: x }) => {
               if (!active || !payload?.length) return null
               const r = payload[0].payload as Row
@@ -259,7 +259,7 @@ export function CheckPanels({ series, metric, events, height = 150, label, fmt =
         <span className="key">{lineKey(ALERT)}{thresholdLabel}</span>
         <span className="key"><span className="key-dot" style={{ background: ALERT }} />Drift warning</span>
         {anyLearning && <span className="key" title="No threshold yet: the channel is learning what normal looks like - 4 weeks at the start of a run, 1 week after a model update (its first line then is refined daily for a month). Nothing is checked meanwhile">
-          <span className="key-dot" style={{ background: LEARN, border: '1px solid #D9D6CC' }} />Learning normal level</span>}
+          <span className="key-dot" style={{ background: LEARN, border: '1px solid var(--border)' }} />Learning normal level</span>}
       </div>
       <div className="grid grid-3 grid-gap" style={{ marginTop: '.4rem' }}>
         {panels.map(({ s, data, learning }) => {
@@ -285,10 +285,10 @@ export function CheckPanels({ series, metric, events, height = 150, label, fmt =
                       label={{ value: fmt(lastThr),
                                position: metric === 'mase' ? 'insideTopRight' : 'insideBottomRight', fill: ALERT, fontSize: 11 }} />}
                     <Line dataKey="v" stroke={color} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls
-                      activeDot={{ r: 4, stroke: '#fff', strokeWidth: 2 }} />
+                      activeDot={{ r: 4, stroke: 'var(--panel)', strokeWidth: 2 }} />
                     <Scatter dataKey="ev" fill={ALERT} isAnimationActive={false}
-                      shape={(p: DotProps) => p.cy == null ? <g /> : <circle cx={p.cx} cy={p.cy} r={4.5} fill={ALERT} stroke="#fff" strokeWidth={2} />} />
-                    <Tooltip cursor={{ stroke: '#1A1A1A', strokeWidth: 1 }} isAnimationActive={false}
+                      shape={(p: DotProps) => p.cy == null ? <g /> : <circle cx={p.cx} cy={p.cy} r={4.5} fill={ALERT} stroke="var(--panel)" strokeWidth={2} />} />
+                    <Tooltip cursor={{ stroke: 'var(--ink)', strokeWidth: 1 }} isAnimationActive={false}
                       content={({ active, payload, label: x }) => {
                         if (!active || !payload?.length) return null
                         const r = payload[0].payload as Row
@@ -366,26 +366,26 @@ export function SimDaysChart({ days, height = 220 }: { days: SimDay[]; height?: 
     <div className="chart-frame">
       <div className="legend">
         <span className="key"><span style={{ width: 10, height: 10, background: ACCENT }} />Units sold</span>
-        <span className="key"><span style={{ width: 10, height: 10, background: '#8A8A84' }} />Refused</span>
-        <span className="key"><span style={{ width: 14, height: 10, background: '#F7EFDD', border: '1px solid #9A6A12' }} />Demand shock</span>
-        <span className="key"><span style={{ width: 14, height: 10, background: '#F6E7E5', border: '1px solid #A8322D' }} />Channel offline</span>
+        <span className="key"><span style={{ width: 10, height: 10, background: 'var(--ink-3)' }} />Refused</span>
+        <span className="key"><span style={{ width: 14, height: 10, background: 'var(--warn-wash)', border: '1px solid var(--warn)' }} />Demand shock</span>
+        <span className="key"><span style={{ width: 14, height: 10, background: 'var(--alert-wash)', border: '1px solid var(--alert)' }} />Channel offline</span>
       </div>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -12 }} barCategoryGap={1}>
           <CartesianGrid vertical={false} />
-          {shock.map(([a, b], i) => <ReferenceArea key={`s${i}`} x1={a} x2={b} fill="#F7EFDD" fillOpacity={1} stroke="none" />)}
-          {outage.map(([a, b], i) => <ReferenceArea key={`o${i}`} x1={a} x2={b} fill="#F6E7E5" fillOpacity={.8} stroke="none" />)}
+          {shock.map(([a, b], i) => <ReferenceArea key={`s${i}`} x1={a} x2={b} fill="var(--warn-wash)" fillOpacity={1} stroke="none" />)}
+          {outage.map(([a, b], i) => <ReferenceArea key={`o${i}`} x1={a} x2={b} fill="var(--alert-wash)" fillOpacity={.8} stroke="none" />)}
           <XAxis dataKey="x" {...axis} tickFormatter={shortDate} minTickGap={36} />
           <YAxis {...axis} axisLine={false} width={40} allowDecimals={false} />
           <Bar dataKey="sold" stackId="u" fill={ACCENT} isAnimationActive={false} maxBarSize={18} />
-          <Bar dataKey="refused" stackId="u" fill="#8A8A84" isAnimationActive={false} maxBarSize={18} />
+          <Bar dataKey="refused" stackId="u" fill="var(--ink-3)" isAnimationActive={false} maxBarSize={18} />
           <Tooltip cursor={{ fill: 'rgba(0,0,0,.05)' }} isAnimationActive={false}
             content={({ active, payload, label }) => {
               if (!active || !payload?.length) return null
               const r = payload[0].payload as Row
               const out = [
                 { key: <span style={{ width: 10, height: 10, background: ACCENT }} />, name: 'sold', value: num(r.sold) },
-                { key: <span style={{ width: 10, height: 10, background: '#8A8A84' }} />, name: 'refused', value: num(r.refused) },
+                { key: <span style={{ width: 10, height: 10, background: 'var(--ink-3)' }} />, name: 'refused', value: num(r.refused) },
               ]
               if (r.shock !== null) out.push({ key: <span />, name: 'demand shock', value: `×${r.shock}` })
               if (r.partition.length) out.push({ key: <span />, name: 'offline', value: r.partition.map(channelLabel).join(', ') })

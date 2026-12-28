@@ -89,7 +89,8 @@ SCENARIOS: Dict[str, Dict] = {
                 "sku_max_gap_days": 21, "sku_per_dept": 5},
         "sync": {"policy": "escrow_quota"},
         "models": {"rl_detector": "rolling", "fc_signal": "realised",
-                   "fc_check_every_ticks": 1, "retrain_process": "subprocess"},
+                   "fc_check_every_ticks": 1, "rl_warmup_days": 14,
+                   "fc_warmup_days": 14, "retrain_process": "subprocess"},
         "network": {"delay_ms": 50.0, "partition": [], "schedule": []},
     },
     # E2: models on, staleness graduated through the refill multiple. NOT the

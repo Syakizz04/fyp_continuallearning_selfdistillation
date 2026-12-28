@@ -122,7 +122,6 @@ export function ProductList() {
           const n = all.filter(f.test).length
           return <button key={f.id} className={`chip${filter === f.id ? ' on' : ''}`} onClick={() => setFilter(f.id)}>{f.label}<span className="n">{n}</span></button>
         })}
-        <span className="caption" style={{ marginLeft: 'auto' }} title="↑ ↓ move · → or space expand · Enter open">↑↓ → ⏎</span>
       </div>
       {products.error ? <ErrorBox error={products.error} what="products" /> : (
         <div className="table-wrap" tabIndex={0} onKeyDown={onKey} style={{ outline: 'none' }}>

@@ -1,14 +1,14 @@
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { PriceBand, SparkBars, Sparkline } from '../charts/Micro'
-import { BoundBadges, Callout, ChannelKey, Empty, ErrorBox, Metric, PageHead, Pager, PriceMove, Section, Strip } from '../components/ui'
+import { BoundBadges, ChannelKey, Empty, ErrorBox, Metric, PageHead, Pager, PriceMove, Section, Strip } from '../components/ui'
 import { useApp } from '../context'
 import { channelLabel, longDate, money, num, pct, shortDate } from '../format'
 import { usePaged, usePoll } from '../hooks'
 import { derive, LOW_COVER_DAYS } from '../stock'
 
 export default function Overview() {
-  const { status, version, canEdit } = useApp()
+  const { status, version } = useApp()
   const pending = usePoll(() => api.recommendations({ status: 'pending', limit: 500 }), 5000, [version])
   const models = usePoll(() => api.models(60), 5000)
   const inv = usePoll(api.inventory, 5000)
@@ -43,17 +43,6 @@ export default function Overview() {
 
       {status.error && !s && <ErrorBox error={status.error} what="the system status" />}
 
-      {s && !last && (
-        <div style={{ marginBottom: '1rem' }}>
-          <Callout kind="info">
-            <strong>No trading yet.</strong>{' '}
-            {canEdit
-              ? <>Shelfsense prices one shop&apos;s products across its till, web store and marketplace from a shared stock pool. Press <strong>Play</strong> or <strong>Next day</strong> in the sidebar to open the first trading day.</>
-              : <>The operator has not started trading yet. Prices and stock appear here once the first day opens.</>}
-          </Callout>
-        </div>
-      )}
-
       <Strip cols={5}>
         <Metric label={gated ? 'Needs approval' : 'Goes live unless you act'} value={num(s?.counts.pending)} flag={s?.counts.pending ? 'accent' : undefined}
           foot={bound.length ? `${bound.length} held by a rule` : 'none held by a rule'} />
@@ -71,10 +60,10 @@ export default function Overview() {
 
 
       <div className="grid grid-2 grid-gap section">
-        <div className="card">
+        <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="card-title">Held by a rule<span className="right caption">{bound.length || ''}</span></div>
           {pending.error ? <ErrorBox error={pending.error} what="recommendations" />
-            : !bound.length ? <Empty title="Nothing held" />
+            : !bound.length ? <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}><Empty title="Nothing held" /></div>
             : <table className="t compact" style={{ marginTop: '.5rem' }}>
                 <tbody>{boundPage.rows.map(r => (
                   <tr key={r.id}>
@@ -87,13 +76,13 @@ export default function Overview() {
                 ))}</tbody>
               </table>}
           {boundPage.many && <Pager {...boundPage.pager} />}
-          <div style={{ marginTop: '.6rem' }}><Link to="/recommendations">Recommendations →</Link></div>
+          <div style={{ marginTop: 'auto', paddingTop: '.6rem' }}><Link to="/recommendations">Recommendations →</Link></div>
         </div>
 
-        <div className="card">
+        <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="card-title">Model alerts<span className="right caption">{events.length || ''}</span></div>
           {models.error ? <ErrorBox error={models.error} what="model health" />
-            : !events.length ? <Empty title="Models are behaving as usual" />
+            : !events.length ? <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}><Empty title="Models are behaving as usual" /></div>
             : <div className="list" style={{ marginTop: '.3rem' }}>
                 {eventPage.rows.map(e => (
                   <div className="list-row" key={`${e.node}-${e.tick}-${e.kind}`}>
@@ -112,7 +101,7 @@ export default function Overview() {
                 ))}
               </div>}
           {eventPage.many && <Pager {...eventPage.pager} />}
-          <div style={{ marginTop: '.6rem' }}><Link to="/models">Model health →</Link></div>
+          <div style={{ marginTop: 'auto', paddingTop: '.6rem' }}><Link to="/models">Model health →</Link></div>
         </div>
       </div>
 
@@ -177,7 +166,7 @@ export default function Overview() {
                   <tr><td>Stock view off by</td><td>{num(c.mean_abs_estimate_error, 1)} u</td></tr>
                   <tr><td title="Profit achieved ÷ profit expected, per day; dashed line is the alarm line that starts a pricing-model update">Pricing health</td>
                     <td><Sparkline data={stream.filter(r => r.profit_index != null).slice(-28).map(r => ({ label: shortDate(r.display_date), v: r.profit_index }))}
-                      reference={n?.drift?.status.rl_threshold} width={90} height={18} fmt={v => v.toFixed(2)} color="#1A1A1A" /></td></tr>
+                      reference={n?.drift?.status.rl_threshold} width={90} height={18} fmt={v => v.toFixed(2)} color="var(--ink)" /></td></tr>
                 </tbody></table>
               </div>
             )

@@ -23,13 +23,22 @@ type Tone = 'good' | 'warn' | 'alert' | ''
 /** A manager's reading of one detector: plain words, from the same numbers the
  * Details table shows. `margin` is how close to its alarm line counts as slipping. */
 function verdict(value: number | null | undefined, line: number | null | undefined,
-                 dir: 'above' | 'below', warmupLeft: number | null | undefined,
-                 words: { ok: string; near: string; bad: string }): { text: string; tone: Tone } {
-  if (warmupLeft) return { text: `still learning what normal looks like (${warmupLeft} days to go)`, tone: '' }
-  if (value == null || line == null) return { text: 'no reading yet', tone: '' }
+                 dir: 'above' | 'below', warmupLeft: number | null | undefined): { text: string; tone: Tone; tip?: string } {
+  if (warmupLeft) {
+    return {
+      text: `Calibrating · ${warmupLeft}d`,
+      tone: '',
+      tip: `Collecting ${warmupLeft} more day${warmupLeft === 1 ? '' : 's'} of baseline readings to set the drift threshold`,
+    }
+  }
+  if (value == null || line == null) return { text: 'No reading', tone: '' }
   const bad = dir === 'above' ? value > line : value < line
   const near = dir === 'above' ? value > line * 0.92 : value < line * 1.05
-  return bad ? { text: words.bad, tone: 'alert' } : near ? { text: words.near, tone: 'warn' } : { text: words.ok, tone: 'good' }
+  return bad
+    ? { text: 'Drift detected', tone: 'alert', tip: 'Past the drift threshold; retraining triggers after consecutive breaches' }
+    : near
+      ? { text: 'Near threshold', tone: 'warn', tip: 'Close to the drift alarm line' }
+      : { text: 'Healthy', tone: 'good' }
 }
 const TONE_COLOR: Record<Tone, string> = { good: 'var(--good)', warn: 'var(--warn)', alert: 'var(--alert)', '': 'var(--muted)' }
 
@@ -54,7 +63,7 @@ export default function Models() {
 
   return (
     <>
-      <PageHead title="Model health" eyebrow={d ? <span title={`Retraining method: SDFT (self-distillation), alpha ${num(d.sdft_alpha, 2)}`}>each channel updates its own models when they drift</span> : undefined} />
+      <PageHead title="Model health" />
 
       {models.error && <ErrorBox error={models.error} what="model health" />}
 
@@ -72,18 +81,22 @@ export default function Models() {
               {!n.online ? <div className="caption" style={{ marginTop: '.5rem' }}>{n.error}</div> : (
                 <>
                   {(() => {
-                    const f = verdict(st?.last_mase, st?.fc_threshold, 'above', st?.fc_warmup_left,
-                      { ok: 'normal', near: 'slipping towards its alarm line', bad: 'worse than usual' })
-                    const r = verdict(st?.last_profit_index, st?.rl_threshold, 'below', st?.rl_warmup_left,
-                      { ok: 'normal', near: 'close to its alarm line', bad: 'earning less than usual' })
+                    const f = verdict(st?.last_mase, st?.fc_threshold, 'above', st?.fc_warmup_left)
+                    const r = verdict(st?.last_profit_index, st?.rl_threshold, 'below', st?.rl_warmup_left)
                     return (
-                      <div style={{ margin: '.6rem 0 .2rem', display: 'grid', gap: '.2rem' }}>
-                        <div><span className="dot" style={{ background: TONE_COLOR[f.tone] }} /> <strong>Forecasts:</strong> {f.text}</div>
-                        <div><span className="dot" style={{ background: TONE_COLOR[r.tone] }} /> <strong>Pricing:</strong> {r.text}</div>
-                        {h?.retrain_in_flight && <div className="caption">Updating a model now; the current one keeps serving until the new one is ready.</div>}
-                      </div>
+                      <table className="kv" style={{ margin: '.55rem 0 .25rem' }}><tbody>
+                        <tr>
+                          <td>Forecasts</td>
+                          <td title={f.tip}><span className="dot" style={{ background: TONE_COLOR[f.tone], marginRight: '.4rem' }} />{f.text}</td>
+                        </tr>
+                        <tr>
+                          <td>Pricing</td>
+                          <td title={r.tip}><span className="dot" style={{ background: TONE_COLOR[r.tone], marginRight: '.4rem' }} />{r.text}</td>
+                        </tr>
+                      </tbody></table>
                     )
                   })()}
+                  {h?.retrain_in_flight && <div className="caption" style={{ marginBottom: '.2rem' }}>Retraining now; current model keeps serving.</div>}
                   <div className="metric-row" style={{ margin: '.7rem 0 .5rem' }}>
                     <div>
                       <div className="metric-label" title="Profit achieved / profit expected. Below the dashed line two days running triggers a retrain.">Profit index</div>

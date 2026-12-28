@@ -1,22 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, ApiError, type RecStatus, type Recommendation } from '../api'
+import { api, ApiError, type Recommendation } from '../api'
 import { Decide } from '../components/Decide'
 import { PriceBand } from '../charts/Micro'
-import { BoundBadges, Callout, ChannelKey, Empty, ErrorBox, PageHead, Pager, PriceMove, ReadOnly, StatusBadge, Tabs } from '../components/ui'
+import { BoundBadges, ChannelKey, Empty, ErrorBox, PageHead, Pager, PriceMove, ReadOnly, StatusBadge } from '../components/ui'
 import { useApp } from '../context'
-import { ago, channelLabel, longDate, money, num, pct, shortDate } from '../format'
+import { channelLabel, longDate, money, num, pct, shortDate } from '../format'
 import { usePoll } from '../hooks'
 
-type Tab = 'pending' | 'mine' | 'all'
-
 export default function Recommendations({ title = 'Recommendations' }: { title?: string }) {
-  const { status, user, version, toast, bump, canEdit } = useApp()
-  const [tab, setTab] = useState<Tab>('pending')
+  const { status, version, toast, bump, canEdit } = useApp()
   const [channel, setChannel] = useState('')
   const [q, setQ] = useState('')
   const [onlyBound, setOnlyBound] = useState(false)
-  const [statusFilter, setStatusFilter] = useState<RecStatus | ''>('')
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
   const [offset, setOffset] = useState(0)
@@ -28,20 +24,18 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
 
   const currentDay = status.data?.sim?.sim_date ?? status.data?.sim_date ?? null
   const generatedDay = status.data?.last_generation?.sim_date ?? null
-  const calculating = tab === 'pending' && currentDay != null && generatedDay !== currentDay
+  const calculating = currentDay != null && generatedDay !== currentDay
 
   // Any filter change starts again from the first page.
-  useEffect(() => { setOffset(0); setPicked(new Set()) }, [tab, channel, statusFilter, q, onlyBound])
+  useEffect(() => { setOffset(0); setPicked(new Set()) }, [channel, q, onlyBound])
   useEffect(() => { setPicked(new Set()) }, [currentDay])
-  useEffect(() => { setHeld(new Map()) }, [tab, channel, statusFilter, q, onlyBound, offset, limit, status.data?.display_date])
+  useEffect(() => { setHeld(new Map()) }, [channel, q, onlyBound, offset, limit, status.data?.display_date])
 
   const recs = usePoll(() => api.recommendationsPage({
-    status: tab === 'pending' ? 'pending' : (statusFilter || undefined),
+    status: 'pending',
     channel: channel || undefined, q: q.trim() || undefined, bound: onlyBound,
-    exclude_superseded: tab === 'all' && !statusFilter,
     limit, offset,
-  }), 4000, [tab, channel, statusFilter, q, onlyBound, limit, offset, version])
-  const mine = usePoll(() => api.decisions(user || undefined), tab === 'mine' ? 5000 : null, [tab, user, version])
+  }), 4000, [channel, q, onlyBound, limit, offset, version])
 
   // While the next day's recommendations are being generated, poll status
   // faster than the global 2 s interval so we don't miss the ready window
@@ -53,17 +47,17 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
   }, [calculating, status.refresh])
 
   useEffect(() => {
-    if (tab === 'pending' && currentDay != null && generatedDay === currentDay) {
+    if (currentDay != null && generatedDay === currentDay) {
       recs.refresh()
     }
-  }, [tab, currentDay, generatedDay, recs.refresh])
+  }, [currentDay, generatedDay, recs.refresh])
 
   const rawFetched = recs.data?.items ?? []
-  const stale = tab === 'pending' && currentDay != null && rawFetched.length > 0 && rawFetched.every(r => r.sim_date !== currentDay)
+  const stale = currentDay != null && rawFetched.length > 0 && rawFetched.every(r => r.sim_date !== currentDay)
   const waitingForDay = calculating || stale
-  const fetched = tab === 'pending'
-    ? (currentDay != null ? rawFetched.filter(r => r.sim_date === currentDay && r.status === 'pending') : rawFetched.filter(r => r.status === 'pending'))
-    : rawFetched.filter(r => r.status !== 'superseded')
+  const fetched = currentDay != null
+    ? rawFetched.filter(r => r.sim_date === currentDay && r.status === 'pending')
+    : rawFetched.filter(r => r.status === 'pending')
   const rows = (() => {
     if (waitingForDay) return []
     if (!held.size) return fetched
@@ -81,13 +75,6 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
     [recs.data, offset, total, limit])
   const pendingIds = canEdit ? rows.filter(r => r.status === 'pending').map(r => r.id) : []
   const allPicked = pendingIds.length > 0 && pendingIds.every(id => picked.has(id))
-  const counts = status.data?.counts
-  // Undecided prices are not left waiting: when the next trading day opens they
-  // go on sale as recommended, unless the simulator requires approval. The tab
-  // used to say "Awaiting decision" either way, which read as "nothing happens
-  // until I act".
-  const gated = status.data?.sim?.require_approval ?? false
-  const pendingLabel = gated ? 'Needs approval' : 'Goes live unless you act'
 
   const toggle = (id: number) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const bulk = async (action: 'approve' | 'reject') => {
@@ -105,56 +92,12 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
     <>
       <PageHead title={title} eyebrow={longDate(status.data?.display_date)} actions={!canEdit && <ReadOnly />} />
 
-      <Tabs value={tab} onChange={t => { setTab(t); setPicked(new Set()) }} items={[
-        { id: 'pending', label: pendingLabel, count: counts?.pending },
-        ...(canEdit ? [{ id: 'mine' as Tab, label: 'My decisions' }] : []),
-        { id: 'all', label: 'All' },
-      ]} />
-
-      {tab === 'mine' ? (
-        mine.error ? <ErrorBox error={mine.error} what="your decisions" />
-        : !mine.data?.length ? <Empty title="No decisions yet">Approve or reject a recommendation and it appears here.</Empty>
-        : <div className="table-wrap">
-            <table className="t">
-              <thead><tr><th>Decided</th><th>Trading day</th><th>SKU</th><th>Channel</th><th>Decision</th><th className="num">Price</th><th>Rule</th><th>Note</th></tr></thead>
-              <tbody>{mine.data.map(d => (
-                <tr key={d.id}>
-                  <td className="mono faint">{ago(d.ts)}</td>
-                  <td className="mono">{shortDate(d.display_date)}</td>
-                  <td className="mono"><Link to={`/products/${d.sku}`}>{d.sku}</Link></td>
-                  <td><ChannelKey channel={d.channel} /></td>
-                  <td><StatusBadge status={d.action === 'approve' ? 'approved' : 'rejected'} /></td>
-                  <td className="num"><PriceMove raw={d.raw_price} final={d.final_price} /></td>
-                  <td><BoundBadges bound={d.bound_by} /></td>
-                  <td className="muted">{d.note ?? ''}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-      ) : (
-        <>
-          {tab === 'pending' && (
-            <div style={{ marginBottom: '.75rem' }}>
-              <Callout kind="info">
-                {gated
-                  ? <>Only approved prices go on sale. Anything you leave undecided keeps today's shelf price when the next trading day opens.</>
-                  : <>Anything you leave undecided <strong>goes on sale as recommended</strong> when the next trading day opens. Reject a price to keep the shelf price.</>}
-              </Callout>
-            </div>
-          )}
-          <div className="filters">
+      <div className="filters">
             <input className="input" placeholder="Search SKU" value={q} onChange={e => setQ(e.target.value)} style={{ width: 200 }} />
             <select className="select" value={channel} onChange={e => setChannel(e.target.value)} aria-label="Channel">
               <option value="">All channels</option>
               {(status.data?.channels ?? []).map(c => <option key={c} value={c}>{channelLabel(c)}</option>)}
             </select>
-            {tab === 'all' && (
-              <select className="select" value={statusFilter} onChange={e => setStatusFilter(e.target.value as RecStatus | '')} aria-label="Status">
-                <option value="">Any status</option>
-                <option value="pending">Pending</option><option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-              </select>
-            )}
             <label className="caption" style={{ display: 'inline-flex', gap: '.35rem', alignItems: 'center', cursor: 'pointer' }}>
               <input type="checkbox" checked={onlyBound} onChange={e => setOnlyBound(e.target.checked)} /> Held by a rule
             </label>
@@ -174,8 +117,8 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
                   Waiting for {longDate(status.data?.display_date)} prices to finish generating.
                 </Empty>
             : !recs.loading && !rows.length
-              ? <Empty title={tab === 'pending' ? 'Nothing awaiting a decision' : 'No recommendations match'}>
-                  {tab === 'pending' ? 'The next trading day brings new ones.' : 'Try clearing the filters.'}
+              ? <Empty title="Nothing awaiting a decision">
+                  The next trading day brings new ones.
                 </Empty>
               : <div className="table-wrap">
                   <table className="t">
@@ -186,7 +129,7 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
                       </th>}
                       <th title="Trading day">Day</th><th>SKU</th><th>Channel</th>
                       <th className="num" title="On the shelf now (pending), or what went on sale (decided)">Shelf now</th>
-                      <th className="num" style={{ textAlign: 'center' }}>Recommended</th><th style={{ textAlign: 'center' }} title="Allowed band (shaded), model's own price (hollow), recommendation (solid), base (tick)">In band</th><th className="num">Margin</th><th>Rule</th>
+                      <th className="num" style={{ textAlign: 'center' }} title="Recommended price and where it sits in the allowed band (shaded = allowed, hollow = model's raw price, solid = final, tick = base)">Recommended</th><th className="num">Margin</th><th>Rule</th>
                       <th className="num" title="Stock this channel believes is available / actual stock">Stock</th>
                       <th>Decision</th>
                     </tr></thead>
@@ -199,8 +142,12 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
                         </td>
                         <td><ChannelKey channel={r.channel} /></td>
                         <td className="num">{money(r.status === 'pending' ? r.shelf_price : r.live_price)}</td>
-                        <td className="num" style={{ textAlign: 'center' }}><PriceMove raw={r.raw_price} final={r.final_price} base={r.base_price} /></td>
-                        <td style={{ textAlign: 'center' }}><PriceBand raw={r.raw_price} final={r.final_price} base={r.base_price} floor={r.floor} ceiling={r.ceiling} width={84} /></td>
+                        <td className="num" style={{ textAlign: 'center' }}>
+                          <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '.2rem' }}>
+                            <PriceMove raw={r.raw_price} final={r.final_price} base={r.base_price} />
+                            <PriceBand raw={r.raw_price} final={r.final_price} base={r.base_price} floor={r.floor} ceiling={r.ceiling} width={84} />
+                          </div>
+                        </td>
                         <td className="num">{pct(r.margin_pct)}</td>
                         <td><BoundBadges bound={r.bound_by} conflict={r.conflict} /></td>
                         <td className="num">
@@ -213,8 +160,6 @@ export default function Recommendations({ title = 'Recommendations' }: { title?:
                   </table>
                   <Pager total={total} offset={offset} limit={limit} onOffset={o => { setOffset(o); setPicked(new Set()) }} onLimit={setLimit} sizes={[10, 25, 50]} />
                 </div>}
-        </>
-      )}
     </>
   )
 }
