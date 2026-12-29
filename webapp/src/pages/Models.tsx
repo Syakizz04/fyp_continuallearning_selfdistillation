@@ -99,7 +99,7 @@ export default function Models() {
                   {h?.retrain_in_flight && <div className="caption" style={{ marginBottom: '.2rem' }}>Retraining now; current model keeps serving.</div>}
                   <div className="metric-row" style={{ margin: '.7rem 0 .5rem' }}>
                     <div>
-                      <div className="metric-label" title="Profit achieved / profit expected. Below the dashed line two days running triggers a retrain.">Profit index</div>
+                      <div className="metric-label" title="Actual margin captured vs the pricer's baseline markup. Below the floor two days running triggers a retrain.">Markup index</div>
                       <div className="metric-value">{num(st?.last_profit_index, 2)}</div>
                     </div>
                     <Sparkline data={(n.drift?.stream ?? []).filter(r => r.profit_index != null).slice(-40).map(r => ({ label: shortDate(r.display_date), v: r.profit_index }))}
@@ -108,7 +108,7 @@ export default function Models() {
                   <details style={{ marginTop: '.3rem' }}>
                   <summary className="caption" style={{ cursor: 'pointer' }}>Details</summary>
                   <table className="kv"><tbody>
-                    <tr><td title="Retrain when the profit index is below this two days running. Provisional: set from the new model's first week and refined daily until its full calibration">Pricing floor</td><td>{st?.rl_provisional ? `${num(st.rl_threshold, 3)} · provisional` : st?.rl_warmup_left ? `calibrating · ${st.rl_warmup_left}d` : num(st?.rl_threshold, 3)}</td></tr>
+                    <tr><td title="Retrain when the markup index is below this two days running. Provisional: set from the new model's first week and refined daily until its full calibration">Pricing floor</td><td>{st?.rl_provisional ? `${num(st.rl_threshold, 3)} · provisional` : st?.rl_warmup_left ? `calibrating · ${st.rl_warmup_left}d` : num(st?.rl_threshold, 3)}</td></tr>
                     <tr><td>Version</td><td>v{num(h?.model_generation)}</td></tr>
                     <tr><td>Forecaster</td><td>{fc?.forecaster_generation ? `${shortDate(fc.forecaster_updated_sim_date)} · ${fc.forecaster_generation}×` : 'base'}</td></tr>
                     <tr><td title="Mean absolute scaled error; below 1 beats a naive forecast">Forecast MASE</td><td>{num(st?.last_mase, 3)}</td></tr>
@@ -131,10 +131,10 @@ export default function Models() {
       </div>
 
 
-      <Section title="Daily pricing check · profit index">
+      <Section title="Daily pricing check · markup index">
         <div className="card">
           {!series.length ? <Empty title="No checks yet" />
-            : <CheckPanels series={panels} metric="profit_index" events={events} label="profit index" />}
+            : <CheckPanels series={panels} metric="profit_index" events={events} label="markup index" />}
         </div>
       </Section>
 

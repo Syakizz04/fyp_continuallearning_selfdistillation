@@ -248,7 +248,7 @@ export default function Simulation() {
           <div className="grid grid-gap" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', alignItems: 'start' }}>
             <div style={{ fontSize: '.88rem', color: 'var(--ink-2)', maxWidth: '68ch' }}>
               <p style={{ marginTop: 0 }}>Each trading day replays one day of real Walmart (M5) sales across the in-store till, web store and marketplace, which share one stock pool. A day opens with a recommended price per product per channel; when it trades, the prices that went live meet simulated shoppers.</p>
-              <p>Each channel checks its pricing model every day (profit index) and its forecaster every week (MASE). Two bad checks in a row retrain that model locally with SDFT, which learns the new regime while distilling from the current model so it doesn't forget the old one.</p>
+              <p>Each channel checks its pricing model every day (markup index) and its forecaster every day (MASE). Two bad checks in a row retrain that model locally with SDFT, which learns the new regime while distilling from the current model so it doesn't forget the old one.</p>
               <p style={{ marginBottom: 0 }}>A demand shock changes what shoppers buy, so it moves the daily pricing check; the forecaster is scored against recorded sales.</p>
             </div>
             <div className="field">
