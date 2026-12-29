@@ -34,7 +34,7 @@ from typing import Dict, List, Optional
 import httpx
 import pandas as pd
 
-from ..config import SYSTEM_CONFIG, channel_names, control_url, ensure_dirs, inventory_url
+from ..config import SYSTEM_CONFIG, channel_names, control_url, ensure_dirs, inventory_url, node_url
 from .clock import SimClock, Tick
 from .order_gen import OrderGenerator
 
@@ -100,7 +100,7 @@ class SimulationDriver:
         self.inventory = httpx.Client(base_url=inventory_url(), timeout=30.0)
         self.control = httpx.Client(base_url=control_url(), timeout=10.0)
         self.nodes = {
-            c["name"]: httpx.Client(base_url=f"http://{cfg['host']}:{c['port']}",
+            c["name"]: httpx.Client(base_url=node_url(c["name"]),
                                     timeout=120.0)
             for c in cfg["channels"]
         }
