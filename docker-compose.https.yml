@@ -1,0 +1,27 @@
+# Optional HTTPS overlay using Caddy + Let's Encrypt (e.g. via sslip.io).
+#
+# Usage on Azure VM (with SHELFSENSE_PORT=127.0.0.1:8020 in .env):
+#   docker compose -f docker-compose.prod.yml -f docker-compose.https.yml up -d
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SHELFSENSE_DOMAIN: ${SHELFSENSE_DOMAIN:-172.188.241.69.sslip.io}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks:
+      - shelfsense
+
+volumes:
+  caddy-data:
+  caddy-config:

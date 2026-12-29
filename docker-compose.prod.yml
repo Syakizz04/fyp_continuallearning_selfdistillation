@@ -33,9 +33,10 @@ x-shared-env: &shared-env
   FYP_FC_CHECK_EVERY: "1"
   FYP_RL_WARMUP_DAYS: "14"
   FYP_FC_WARMUP_DAYS: "14"
-  FYP_RETRAIN_PROCESS: subprocess
+  FYP_RETRAIN_PROCESS: ${FYP_RETRAIN_PROCESS:-subprocess}
   FYP_INTERNAL_TOKEN: ${FYP_INTERNAL_TOKEN:-shelfsense-internal-change-me}
-  # Optional: offload retraining to a remote CUDA worker (e.g. over Tailscale)
+  FYP_GIT_COMMIT: ${FYP_GIT_COMMIT:-}
+  # Optional: offload retraining to a remote CUDA worker (e.g. over SSH reverse tunnel or Tailscale)
   FYP_RETRAIN_WORKER_URL: ${FYP_RETRAIN_WORKER_URL:-}
   FYP_RETRAIN_WORKER_TOKEN: ${FYP_RETRAIN_WORKER_TOKEN:-}
 
@@ -106,6 +107,8 @@ services:
       <<: *shared-env
       FYP_NODE: pos
       FYP_STRATEGY: sdft
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       control:
         condition: service_healthy
@@ -129,6 +132,8 @@ services:
       <<: *shared-env
       FYP_NODE: web
       FYP_STRATEGY: sdft
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       control:
         condition: service_healthy
@@ -152,6 +157,8 @@ services:
       <<: *shared-env
       FYP_NODE: marketplace
       FYP_STRATEGY: sdft
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       control:
         condition: service_healthy

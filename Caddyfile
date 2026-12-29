@@ -1,0 +1,7 @@
+{$SHELFSENSE_DOMAIN:172.188.241.69.sslip.io} {
+	reverse_proxy gateway:8020
+}
+
+:80 {
+	redir https://{$SHELFSENSE_DOMAIN:172.188.241.69.sslip.io}{uri} 302
+}
