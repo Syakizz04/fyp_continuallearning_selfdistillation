@@ -253,6 +253,13 @@ def replenish(req: ReplenishRequest) -> Dict:
 
 # ─── Views ───────────────────────────────────────────────────────────────────
 
+@app.get("/stock", response_model=List[StockResponse])
+def all_stock() -> List[StockResponse]:
+    """All SKUs in one round-trip for the dashboard."""
+    policy = STATE.require()
+    return [stock(sku) for sku in sorted(policy.counter.skus)]
+
+
 @app.get("/stock/{sku}", response_model=StockResponse)
 def stock(sku: str) -> StockResponse:
     policy = STATE.require()

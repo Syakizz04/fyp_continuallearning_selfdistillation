@@ -72,6 +72,8 @@ class FakeUpstream:
         self._check("inventory service")
         if path == "/skus":
             return SKUS
+        if path == "/stock":
+            return [self.inventory(f"/stock/{sku}") for sku in SKUS]
         if path.startswith("/stock/"):
             sku = path.rsplit("/", 1)[1]
             return {"sku": sku, "true_available": 50, "total": 60, "committed": 10,

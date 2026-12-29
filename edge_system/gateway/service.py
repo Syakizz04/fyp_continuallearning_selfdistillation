@@ -719,7 +719,10 @@ def inventory() -> Dict:
     g = gw()
     health = g.up.inventory("/health")
     metrics = g.up.inventory("/metrics")
-    rows = [g.up.inventory(f"/stock/{sku}") for sku in g.up.inventory("/skus")]
+    try:
+        rows = g.up.inventory("/stock")
+    except UpstreamError:
+        rows = [g.up.inventory(f"/stock/{sku}") for sku in g.up.inventory("/skus")]
     partitioned = set((metrics.get("network") or {}).get("partition") or [])
     per_node_hops = (metrics.get("network") or {}).get("per_node_hops") or {}
     channels = []

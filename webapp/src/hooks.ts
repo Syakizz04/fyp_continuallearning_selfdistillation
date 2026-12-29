@@ -11,36 +11,74 @@ export interface Poll<T> {
   refresh: () => void
 }
 
+const pollCache = new Map<string, unknown>()
+
+function cacheKey(fn: () => Promise<unknown>, deps: unknown[]): string {
+  try {
+    return `${fn.toString()}::${JSON.stringify(deps)}`
+  } catch {
+    return fn.toString()
+  }
+}
+
 /**
- * Fetch now, then every `ms`. A refetch keeps the previous data on screen
- * (dimmed by the caller via `refreshing`) - no skeleton flash, no layout jump.
- * Pauses while the tab is hidden so a forgotten window doesn't hammer the nodes.
+ * Fetch now, then every `ms`. Keeps the last successful response in an
+ * in-memory cache so switching tabs renders immediately instead of flashing
+ * empty/loading states, and refreshes silently in the background. Pauses while
+ * the tab is hidden so a forgotten window doesn't hammer the nodes.
  */
 export function usePoll<T>(fn: () => Promise<T>, ms: number | null, deps: unknown[] = []): Poll<T> {
-  const [data, setData] = useState<T>()
+  const key = cacheKey(fn, deps)
+  const cached = pollCache.has(key) ? (pollCache.get(key) as T) : undefined
+  const [data, setData] = useState<T | undefined>(cached)
   const [error, setError] = useState<ApiError>()
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(cached === undefined)
   const [refreshing, setRefreshing] = useState(false)
   const fnRef = useRef(fn)
   fnRef.current = fn
+  const keyRef = useRef(key)
+  keyRef.current = key
+  const hasDataRef = useRef(cached !== undefined)
+  hasDataRef.current = data !== undefined
+  const failuresRef = useRef(0)
   const seq = useRef(0)
 
   const run = useCallback(async () => {
     const mine = ++seq.current
+    const activeKey = keyRef.current
     setRefreshing(true)
     try {
       const out = await fnRef.current()
-      if (mine === seq.current) { setData(out); setError(undefined) }
+      if (mine === seq.current) {
+        pollCache.set(activeKey, out)
+        failuresRef.current = 0
+        setData(out)
+        setError(undefined)
+      }
     } catch (e) {
-      if (mine === seq.current) setError(e instanceof ApiError ? e : new ApiError(0, String(e)))
+      if (mine === seq.current) {
+        failuresRef.current += 1
+        // Only surface an error if we have nothing to show yet or two polls
+        // fail in a row, avoiding transient "unreachable" flashes mid-tick.
+        if (!hasDataRef.current || failuresRef.current >= 2) {
+          setError(e instanceof ApiError ? e : new ApiError(0, String(e)))
+        }
+      }
     } finally {
       if (mine === seq.current) { setLoading(false); setRefreshing(false) }
     }
   }, [])
 
   useEffect(() => {
-    setLoading(true)
-    setData(undefined)
+    const hit = pollCache.has(key) ? (pollCache.get(key) as T) : undefined
+    failuresRef.current = 0
+    if (hit !== undefined) {
+      setData(hit)
+      setLoading(false)
+      setError(undefined)
+    } else {
+      setLoading(true)
+    }
     run()
     if (ms === null) return
     const id = window.setInterval(() => { if (!document.hidden) run() }, ms)
