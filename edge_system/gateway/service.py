@@ -141,7 +141,7 @@ class Gateway:
         latest = None
         for ch in self.up.channels():
             try:
-                stream = self.up.node(ch, "/drift", {"limit": 1}, timeout=2.0).get("stream") or []
+                stream = self.up.node(ch, "/drift", {"limit": 1}, timeout=5.0).get("stream") or []
             except UpstreamError:
                 continue
             if stream and stream[-1].get("date"):
@@ -455,7 +455,7 @@ def status() -> Dict:
             services[name] = False
     for ch in g.up.channels():
         try:
-            services[f"edge-{ch}"] = bool(g.up.node(ch, "/health", timeout=2.0).get("ok"))
+            services[f"edge-{ch}"] = bool(g.up.node(ch, "/health", timeout=5.0).get("ok"))
         except UpstreamError:
             services[f"edge-{ch}"] = False
     sim = None
@@ -758,9 +758,9 @@ def models(stream: int = 120) -> Dict:
     for ch in g.up.channels():
         entry: Dict = {"node": ch}
         try:
-            entry["health"] = g.up.node(ch, "/health", timeout=3.0)
-            entry["model"] = g.up.node(ch, "/model", timeout=3.0)
-            entry["drift"] = g.up.node(ch, "/drift", {"limit": stream}, timeout=3.0)
+            entry["health"] = g.up.node(ch, "/health", timeout=15.0)
+            entry["model"] = g.up.node(ch, "/model", timeout=15.0)
+            entry["drift"] = g.up.node(ch, "/drift", {"limit": stream}, timeout=15.0)
             for row in entry["drift"].get("stream", []):
                 row["display_date"] = g.display_date(row.get("date"))
             for ev in entry["drift"].get("events", []):

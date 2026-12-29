@@ -259,8 +259,8 @@ class Runner:
         out = {}
         for ch in channel_names():
             try:
-                h = HTTP.get(f"{node_url(ch)}/health", timeout=3.0).json()
-                dr = HTTP.get(f"{node_url(ch)}/drift", params={"limit": 1}, timeout=3.0).json()
+                h = HTTP.get(f"{node_url(ch)}/health", timeout=10.0).json()
+                dr = HTTP.get(f"{node_url(ch)}/drift", params={"limit": 1}, timeout=10.0).json()
                 out[ch] = {"generation": h.get("model_generation") or 0,
                            "retraining": bool(h.get("retrain_in_flight")),
                            "events": dr["status"].get("n_events", 0),
@@ -332,7 +332,7 @@ class Runner:
         out = []
         for ch in channel_names():
             try:
-                if HTTP.get(f"{node_url(ch)}/health", timeout=3.0).json().get("retrain_in_flight"):
+                if HTTP.get(f"{node_url(ch)}/health", timeout=10.0).json().get("retrain_in_flight"):
                     out.append(ch)
             except Exception:  # noqa: BLE001
                 pass

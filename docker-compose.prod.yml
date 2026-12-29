@@ -34,6 +34,9 @@ x-shared-env: &shared-env
   FYP_RL_WARMUP_DAYS: "14"
   FYP_FC_WARMUP_DAYS: "14"
   FYP_RETRAIN_PROCESS: ${FYP_RETRAIN_PROCESS:-subprocess}
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
   FYP_INTERNAL_TOKEN: ${FYP_INTERNAL_TOKEN:-shelfsense-internal-change-me}
   FYP_GIT_COMMIT: ${FYP_GIT_COMMIT:-}
   # Optional: offload retraining to a remote CUDA worker (e.g. over SSH reverse tunnel or Tailscale)

@@ -319,7 +319,7 @@ def admin_reset() -> Dict:
 
 
 @app.get("/model")
-def model() -> Dict:
+async def model() -> Dict:
     inf = NODE.require()
     return {
         "node": NODE.name,
@@ -333,7 +333,7 @@ def model() -> Dict:
 
 
 @app.get("/drift")
-def drift(limit: int = 20) -> Dict:
+async def drift(limit: int = 20) -> Dict:
     if NODE.monitor is None:
         raise HTTPException(503, "node not started")
     return {
@@ -344,7 +344,7 @@ def drift(limit: int = 20) -> Dict:
 
 
 @app.get("/health")
-def health() -> Dict:
+async def health() -> Dict:
     ready = NODE.inference is not None and NODE.inference.ready
     return {
         "ok": ready,
